@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
 """
-High-Concurrency Zero-Dependency asyncio WebSocket 1v1 PvP Server for 「星云捏捏 · Nebula Gel」
-Runs on Python 3.13 stdlib only (~20 MB RAM, epoll-backed, cgroup-friendly for small ECS instances).
+Nebula Gel (星云捏捏) v5.2 — High-Concurrency Zero-Dependency asyncio WebSocket + User/ELO/Lobby API Server
+Runs on Python 3.13 stdlib only (sqlite3 WAL + scrypt auth + epoll WebSockets, ~25 MB RAM).
 Listens on 127.0.0.1:18765 by default (zero conflict with existing :8000 / :8765 services).
 """
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import os
 import random
+import re
 import resource
 import secrets
+import sqlite3
 import struct
 import time
 from urllib.parse import parse_qs, urlsplit
 
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "18765"))
+DB_PATH = os.environ.get("DB_PATH", "/opt/nebula-gel/data/nebula.db")
 
 COUNTDOWN_MS = 3300
 ROUND_MS = 45000
 FINISH_GRACE_MS = 1200
 MAX_PAYLOAD = 4096
+MAX_HTTP_BODY = 32768
 MAX_CONNECTIONS = int(os.environ.get("MAX_CONNECTIONS", "4000"))
 MAX_ROOMS = int(os.environ.get("MAX_ROOMS", "2000"))
 SYNC_MIN_INTERVAL_MS = 75
@@ -32,12 +37,32 @@ BACKPRESSURE_HIGH_WATER = 65536
 IDLE_SOCKET_TIMEOUT_S = 40.0
 WAITING_ROOM_TTL_S = 300.0
 REAPER_INTERVAL_S = 15.0
+SESSION_TTL_S = 30 * 24 * 3600
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ROOM_CHARS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_\u4e00-\u9fa5]{2,16}$")
+
+VALID_AVATARS = {
+    "moon_glass", "sakura_mist", "abyss_aqua", "amber_gold",
+    "aurora_jade", "dusk_violet", "obsidian_lav", "prism_dust",
+    "matcha_cream", "strawberry_milk", "cyber_neon", "porcelain_celadon",
+    "cosmic_opal", "royal_velvet",
+}
+
+CORS_HEADERS = (
+    "Access-Control-Allow-Origin: *\r\n"
+    "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+    "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
+    "Access-Control-Max-Age: 86400\r\n"
+)
 
 
 def now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def now_s() -> int:
+    return int(time.time())
 
 
 def sanitize_room(raw: str) -> str:
@@ -45,12 +70,236 @@ def sanitize_room(raw: str) -> str:
 
 
 def sanitize_name(raw: str) -> str:
-    s = "".join(ch for ch in (raw or "").strip() if ch not in "\r\n\t<>")[:10]
+    s = "".join(ch for ch in (raw or "").strip() if ch not in "\r\n\t<>")[:12]
     return s or f"玩家{random.randint(100, 999)}"
+
+
+def sanitize_avatar(raw: str) -> str:
+    return raw if raw in VALID_AVATARS else "moon_glass"
 
 
 def gen_room_code() -> str:
     return "".join(random.choice(ROOM_CHARS) for _ in range(4))
+
+
+def rank_name(rating: int) -> str:
+    if rating >= 1900:
+        return "王者"
+    if rating >= 1700:
+        return "星耀"
+    if rating >= 1500:
+        return "钻石"
+    if rating >= 1300:
+        return "铂金"
+    if rating >= 1150:
+        return "黄金"
+    if rating >= 1000:
+        return "白银"
+    return "青铜"
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"{salt.hex()}:{dk.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if not stored or ":" not in stored:
+        return False
+    salt_hex, dk_hex = stored.split(":", 1)
+    try:
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(dk_hex)
+    except ValueError:
+        return False
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return hmac.compare_digest(dk, expected)
+
+
+def calc_elo(ra: int, rb: int, result_a: float, k: int = 32) -> tuple[int, int]:
+    ea = 1.0 / (1.0 + 10.0 ** ((rb - ra) / 400.0))
+    eb = 1.0 - ea
+    da = int(round(k * (result_a - ea)))
+    db = int(round(k * ((1.0 - result_a) - eb)))
+    # Ensure meaningful feedback on decisive wins/losses
+    if result_a == 1.0 and da < 8:
+        da = 8
+    if result_a == 0.0 and db < 8:
+        db = 8
+    new_a = max(100, ra + da)
+    new_b = max(100, rb + db)
+    return (new_a - ra), (new_b - rb)
+
+
+# --- SQLite WAL Persistence ---
+def init_db(path: str) -> sqlite3.Connection:
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            username TEXT UNIQUE,
+            nickname TEXT NOT NULL,
+            avatar TEXT NOT NULL DEFAULT 'moon_glass',
+            pw_hash TEXT NOT NULL DEFAULT '',
+            is_guest INTEGER NOT NULL DEFAULT 1,
+            rating INTEGER NOT NULL DEFAULT 1000,
+            wins INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0,
+            ties INTEGER NOT NULL DEFAULT 0,
+            best_score INTEGER NOT NULL DEFAULT 0,
+            stage_cleared INTEGER NOT NULL DEFAULT 0,
+            cloud_save TEXT NOT NULL DEFAULT '{}',
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS sessions (
+            token TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            expires_at INTEGER NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS matches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            room TEXT NOT NULL,
+            p1_id TEXT NOT NULL,
+            p1_name TEXT NOT NULL,
+            p1_score INTEGER NOT NULL,
+            p2_id TEXT NOT NULL,
+            p2_name TEXT NOT NULL,
+            p2_score INTEGER NOT NULL,
+            winner_id TEXT,
+            p1_delta INTEGER NOT NULL DEFAULT 0,
+            p2_delta INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_rating ON users(rating DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_best ON users(best_score DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_matches_p1 ON matches(p1_id, created_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_matches_p2 ON matches(p2_id, created_at DESC)")
+    return conn
+
+
+db = init_db(DB_PATH)
+
+
+def user_public(row) -> dict:
+    rating = int(row["rating"])
+    cs = {}
+    try:
+        cs = json.loads(row["cloud_save"] or "{}")
+    except Exception:
+        cs = {}
+    return {
+        "id": row["id"],
+        "username": row["username"] or "",
+        "nickname": row["nickname"],
+        "avatar": row["avatar"],
+        "isGuest": bool(row["is_guest"]),
+        "rating": rating,
+        "rankName": rank_name(rating),
+        "wins": int(row["wins"]),
+        "losses": int(row["losses"]),
+        "ties": int(row["ties"]),
+        "bestScore": int(row["best_score"]),
+        "stageCleared": int(row["stage_cleared"]),
+        "cloudSave": cs,
+    }
+
+
+def create_session(user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    exp = now_s() + SESSION_TTL_S
+    db.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", (token, user_id, exp))
+    return token
+
+
+def get_user_by_token(token: str):
+    if not token or len(token) < 16:
+        return None
+    row = db.execute(
+        """
+        SELECT u.* FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token = ? AND s.expires_at > ?
+        """,
+        (token, now_s()),
+    ).fetchone()
+    return row
+
+
+def get_user_matches(user_id: str, limit: int = 10) -> list[dict]:
+    rows = db.execute(
+        """
+        SELECT room, p1_id, p1_name, p1_score, p2_id, p2_name, p2_score,
+               winner_id, p1_delta, p2_delta, created_at
+        FROM matches
+        WHERE p1_id = ? OR p2_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (user_id, user_id, limit),
+    ).fetchall()
+    out = []
+    for r in rows:
+        is_p1 = r["p1_id"] == user_id
+        my_score = int(r["p1_score"] if is_p1 else r["p2_score"])
+        rv_name = r["p2_name"] if is_p1 else r["p1_name"]
+        rv_score = int(r["p2_score"] if is_p1 else r["p1_score"])
+        delta = int(r["p1_delta"] if is_p1 else r["p2_delta"])
+        if r["winner_id"] is None:
+            outcome = "tie"
+        elif r["winner_id"] == user_id:
+            outcome = "win"
+        else:
+            outcome = "lose"
+        out.append({
+            "room": r["room"],
+            "outcome": outcome,
+            "myScore": my_score,
+            "rivalName": rv_name,
+            "rivalScore": rv_score,
+            "delta": delta,
+            "createdAt": int(r["created_at"]),
+        })
+    return out
+
+
+def merge_cloud_save(existing: dict, incoming: dict) -> dict:
+    if not isinstance(existing, dict):
+        existing = {}
+    if not isinstance(incoming, dict):
+        incoming = {}
+    unlocked = list(dict.fromkeys(
+        (existing.get("unlockedSpecimens") or ["moon_glass"])
+        + (incoming.get("unlockedSpecimens") or [])
+    ))
+    achs = list(dict.fromkeys(
+        (existing.get("achievements") or [])
+        + (incoming.get("achievements") or [])
+    ))
+    merged = {
+        "bestScore": max(int(existing.get("bestScore", 0) or 0), int(incoming.get("bestScore", 0) or 0)),
+        "stageCleared": max(int(existing.get("stageCleared", 0) or 0), int(incoming.get("stageCleared", 0) or 0)),
+        "unlockedSpecimens": unlocked[:30],
+        "achievements": achs[:40],
+        "activeSpecimenId": sanitize_avatar(incoming.get("activeSpecimenId") or existing.get("activeSpecimenId") or "moon_glass"),
+        "codexProgress": max(0, min(100, int(incoming.get("codexProgress", existing.get("codexProgress", 0)) or 0))),
+        "tutorialDone": bool(existing.get("tutorialDone") or incoming.get("tutorialDone")),
+        "eggFound": bool(existing.get("eggFound") or incoming.get("eggFound")),
+        "wins1v1": max(int(existing.get("wins1v1", 0) or 0), int(incoming.get("wins1v1", 0) or 0)),
+    }
+    return merged
 
 
 def encode_frame(opcode: int, payload: bytes) -> bytes:
@@ -76,10 +325,11 @@ def get_rss_mb() -> float:
 class WsConn:
     __slots__ = (
         "reader", "writer", "closed", "last_seen", "last_sync_ms",
-        "last_attack_ms", "win_start", "win_count", "player_id", "name", "room_code"
+        "last_attack_ms", "win_start", "win_count", "player_id",
+        "user_id", "name", "avatar", "rating", "room_code"
     )
 
-    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, player_id: str, name: str):
+    def __init__(self, reader, writer, player_id: str, name: str, user_id: str = "", avatar: str = "moon_glass", rating: int = 1000):
         self.reader = reader
         self.writer = writer
         self.closed = False
@@ -89,7 +339,10 @@ class WsConn:
         self.win_start = time.monotonic()
         self.win_count = 0
         self.player_id = player_id
+        self.user_id = user_id
         self.name = name
+        self.avatar = avatar
+        self.rating = rating
         self.room_code = ""
 
     def send_text(self, data, droppable: bool = False) -> bool:
@@ -126,11 +379,14 @@ class WsConn:
 
 
 class Player:
-    __slots__ = ("id", "name", "score", "combo", "fever", "wax_layer", "max_combo", "finished", "ready", "conn")
+    __slots__ = ("id", "user_id", "name", "avatar", "rating", "score", "combo", "fever", "wax_layer", "max_combo", "finished", "ready", "conn")
 
     def __init__(self, conn: WsConn):
         self.id = conn.player_id
+        self.user_id = conn.user_id
         self.name = conn.name
+        self.avatar = conn.avatar
+        self.rating = conn.rating
         self.score = 0
         self.combo = 0
         self.fever = False
@@ -143,7 +399,11 @@ class Player:
     def to_dict(self):
         return {
             "id": self.id,
+            "userId": self.user_id,
             "name": self.name,
+            "avatar": self.avatar,
+            "rating": self.rating,
+            "rankName": rank_name(self.rating),
             "score": self.score,
             "combo": self.combo,
             "fever": self.fever,
@@ -154,15 +414,17 @@ class Player:
 
 
 class Room:
-    __slots__ = ("code", "phase", "round", "start_at", "end_at", "updated_mono", "finish_task", "players")
+    __slots__ = ("code", "phase", "round", "start_at", "end_at", "created_mono", "updated_mono", "is_public", "finish_task", "players")
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, is_public: bool = False):
         self.code = code
         self.phase = "waiting"
         self.round = 0
         self.start_at = 0
         self.end_at = 0
-        self.updated_mono = time.monotonic()
+        self.created_mono = time.monotonic()
+        self.updated_mono = self.created_mono
+        self.is_public = is_public
         self.finish_task: asyncio.Task | None = None
         self.players: dict[str, Player] = {}
 
@@ -180,11 +442,7 @@ class Room:
 
 
 started_at = time.monotonic()
-stats = {
-    "totalMessages": 0,
-    "droppedBackpressure": 0,
-    "droppedRateLimit": 0,
-}
+stats = {"totalMessages": 0, "droppedBackpressure": 0, "droppedRateLimit": 0}
 live_conns: set[WsConn] = set()
 quick_queue: list[WsConn] = []
 rooms: dict[str, Room] = {}
@@ -196,25 +454,86 @@ def finalize_room(room: Room):
     room.cancel_timer()
     room.phase = "finished"
     room.updated_mono = time.monotonic()
+    raw_players = list(room.players.values())
+    raw_players.sort(key=lambda p: p.score, reverse=True)
+    tie = len(raw_players) >= 2 and int(round(raw_players[0].score)) == int(round(raw_players[1].score))
+    winner_id = None if (tie or not raw_players) else raw_players[0].id
+    winner_uid = None if (tie or not raw_players) else (raw_players[0].user_id or None)
+
+    rating_deltas: dict[str, dict] = {}
+    if len(raw_players) == 2 and raw_players[0].user_id and raw_players[1].user_id and raw_players[0].user_id != raw_players[1].user_id:
+        p1, p2 = raw_players[0], raw_players[1]
+        res1 = 0.5 if tie else 1.0
+        d1, d2 = calc_elo(p1.rating, p2.rating, res1)
+        p1.rating = max(100, p1.rating + d1)
+        p2.rating = max(100, p2.rating + d2)
+        p1.conn.rating = p1.rating
+        p2.conn.rating = p2.rating
+        rating_deltas[p1.id] = {"delta": d1, "newRating": p1.rating, "rankName": rank_name(p1.rating)}
+        rating_deltas[p2.id] = {"delta": d2, "newRating": p2.rating, "rankName": rank_name(p2.rating)}
+        ts = now_s()
+        try:
+            for p, d, w, l, t in (
+                (p1, d1, 0 if tie else 1, 0, 1 if tie else 0),
+                (p2, d2, 0, 0 if tie else 1, 1 if tie else 0),
+            ):
+                sc = int(round(p.score))
+                db.execute(
+                    """
+                    UPDATE users
+                    SET rating = MAX(100, rating + ?),
+                        wins = wins + ?,
+                        losses = losses + ?,
+                        ties = ties + ?,
+                        best_score = MAX(best_score, ?),
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (d, w, l, t, sc, ts, p.user_id),
+                )
+            db.execute(
+                """
+                INSERT INTO matches (room, p1_id, p1_name, p1_score, p2_id, p2_name, p2_score, winner_id, p1_delta, p2_delta, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (room.code, p1.user_id, p1.name, int(round(p1.score)), p2.user_id, p2.name, int(round(p2.score)), winner_uid, d1, d2, ts),
+            )
+        except Exception as e:
+            print(f"[DB] match persist err: {e}", flush=True)
+    elif len(raw_players) >= 1:
+        # Still update best_score for authenticated players
+        ts = now_s()
+        for p in raw_players:
+            if p.user_id:
+                try:
+                    db.execute(
+                        "UPDATE users SET best_score = MAX(best_score, ?), updated_at = ? WHERE id = ?",
+                        (int(round(p.score)), ts, p.user_id),
+                    )
+                except Exception:
+                    pass
+
     plist = [
         {
             "id": p.id,
+            "userId": p.user_id,
             "name": p.name,
+            "avatar": p.avatar,
+            "rating": p.rating,
+            "rankName": rank_name(p.rating),
             "score": int(round(p.score)),
             "maxCombo": p.max_combo,
             "waxLayer": p.wax_layer,
         }
-        for p in room.players.values()
+        for p in raw_players
     ]
-    plist.sort(key=lambda x: x["score"], reverse=True)
-    tie = len(plist) >= 2 and plist[0]["score"] == plist[1]["score"]
-    winner_id = None if (tie or not plist) else plist[0]["id"]
     room.broadcast({
         "type": "result",
         "room": room.code,
         "players": plist,
         "winnerId": winner_id,
         "tie": tie,
+        "ratingDeltas": rating_deltas,
         "serverNow": now_ms(),
     })
 
@@ -287,10 +606,241 @@ def send_http_json(writer: asyncio.StreamWriter, status: int, status_text: str, 
         f"HTTP/1.1 {status} {status_text}\r\n"
         f"Content-Type: application/json; charset=utf-8\r\n"
         f"Cache-Control: no-store\r\n"
+        f"{CORS_HEADERS}"
         f"Content-Length: {len(body)}\r\n"
         f"Connection: close\r\n\r\n"
     ).encode("ascii") + body
     writer.write(resp)
+
+
+def send_http_no_content(writer: asyncio.StreamWriter):
+    resp = (
+        f"HTTP/1.1 204 No Content\r\n"
+        f"{CORS_HEADERS}"
+        f"Connection: close\r\n\r\n"
+    ).encode("ascii")
+    writer.write(resp)
+
+
+def extract_bearer(headers: dict) -> str:
+    auth = headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return ""
+
+
+async def read_http_body(reader: asyncio.StreamReader, headers: dict) -> dict:
+    try:
+        clen = int(headers.get("content-length", "0") or "0")
+    except ValueError:
+        return {}
+    if clen <= 0:
+        return {}
+    if clen > MAX_HTTP_BODY:
+        raise ValueError("BODY_TOO_LARGE")
+    raw = await asyncio.wait_for(reader.readexactly(clen), timeout=8.0)
+    try:
+        data = json.loads(raw.decode("utf-8", errors="ignore"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+async def handle_api(method: str, path: str, headers: dict, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    if method == "OPTIONS":
+        send_http_no_content(writer)
+        return
+
+    api_path = path[path.find("/api/"):] if "/api/" in path else path
+    try:
+        body = await read_http_body(reader, headers) if method == "POST" else {}
+    except Exception:
+        send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "请求体过大或格式错误"})
+        return
+
+    token = extract_bearer(headers)
+
+    if api_path == "/api/guest" and method == "POST":
+        nick = sanitize_name(body.get("nickname", ""))
+        avatar = sanitize_avatar(body.get("avatar", "moon_glass"))
+        uid = "u_" + secrets.token_hex(6)
+        ts = now_s()
+        db.execute(
+            """
+            INSERT INTO users (id, username, nickname, avatar, pw_hash, is_guest, rating, created_at, updated_at)
+            VALUES (?, NULL, ?, ?, '', 1, 1000, ?, ?)
+            """,
+            (uid, nick, avatar, ts, ts),
+        )
+        tok = create_session(uid)
+        row = db.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        send_http_json(writer, 200, "OK", {"ok": True, "token": tok, "user": user_public(row)})
+        return
+
+    if api_path == "/api/register" and method == "POST":
+        username = str(body.get("username", "")).strip()
+        password = str(body.get("password", ""))
+        nickname = sanitize_name(body.get("nickname") or username)
+        avatar = sanitize_avatar(body.get("avatar", "moon_glass"))
+        if not USERNAME_RE.match(username):
+            send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "账号需为 2-16 位中英文、数字或下划线"})
+            return
+        if len(password) < 4 or len(password) > 64:
+            send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "密码至少需要 4 位"})
+            return
+        exists = db.execute("SELECT 1 FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
+        if exists:
+            send_http_json(writer, 409, "Conflict", {"ok": False, "error": "该账号已被注册，请换一个或直接登录"})
+            return
+        uid = "u_" + secrets.token_hex(6)
+        ts = now_s()
+        pw_hash = hash_password(password)
+        db.execute(
+            """
+            INSERT INTO users (id, username, nickname, avatar, pw_hash, is_guest, rating, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, 1000, ?, ?)
+            """,
+            (uid, username, nickname, avatar, pw_hash, ts, ts),
+        )
+        tok = create_session(uid)
+        row = db.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        send_http_json(writer, 200, "OK", {"ok": True, "token": tok, "user": user_public(row)})
+        return
+
+    if api_path == "/api/login" and method == "POST":
+        username = str(body.get("username", "")).strip()
+        password = str(body.get("password", ""))
+        row = db.execute("SELECT * FROM users WHERE lower(username) = lower(?)", (username,)).fetchone()
+        if not row or not verify_password(password, row["pw_hash"]):
+            send_http_json(writer, 401, "Unauthorized", {"ok": False, "error": "账号或密码不正确"})
+            return
+        tok = create_session(row["id"])
+        send_http_json(writer, 200, "OK", {"ok": True, "token": tok, "user": user_public(row)})
+        return
+
+    if api_path == "/api/me" and method == "GET":
+        row = get_user_by_token(token)
+        if not row:
+            send_http_json(writer, 401, "Unauthorized", {"ok": False, "error": "登录已过期，请重新登录"})
+            return
+        send_http_json(writer, 200, "OK", {
+            "ok": True,
+            "user": user_public(row),
+            "matches": get_user_matches(row["id"], 10),
+        })
+        return
+
+    if api_path == "/api/profile" and method == "POST":
+        row = get_user_by_token(token)
+        if not row:
+            send_http_json(writer, 401, "Unauthorized", {"ok": False, "error": "请先登录"})
+            return
+        nick = sanitize_name(body.get("nickname") or row["nickname"])
+        avatar = sanitize_avatar(body.get("avatar") or row["avatar"])
+        ts = now_s()
+        new_username = str(body.get("username", "")).strip()
+        new_password = str(body.get("password", ""))
+        if new_username or new_password:
+            if not row["is_guest"]:
+                send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "正式账号已绑定账号名"})
+                return
+            if not USERNAME_RE.match(new_username):
+                send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "账号需为 2-16 位中英文、数字或下划线"})
+                return
+            if len(new_password) < 4 or len(new_password) > 64:
+                send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "密码至少需要 4 位"})
+                return
+            exists = db.execute("SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ?", (new_username, row["id"])).fetchone()
+            if exists:
+                send_http_json(writer, 409, "Conflict", {"ok": False, "error": "该账号名已被占用"})
+                return
+            db.execute(
+                "UPDATE users SET username = ?, pw_hash = ?, is_guest = 0, nickname = ?, avatar = ?, updated_at = ? WHERE id = ?",
+                (new_username, hash_password(new_password), nick, avatar, ts, row["id"]),
+            )
+        else:
+            db.execute(
+                "UPDATE users SET nickname = ?, avatar = ?, updated_at = ? WHERE id = ?",
+                (nick, avatar, ts, row["id"]),
+            )
+        updated = db.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        send_http_json(writer, 200, "OK", {"ok": True, "user": user_public(updated)})
+        return
+
+    if api_path == "/api/sync-save" and method == "POST":
+        row = get_user_by_token(token)
+        if not row:
+            send_http_json(writer, 401, "Unauthorized", {"ok": False, "error": "请先登录"})
+            return
+        try:
+            existing = json.loads(row["cloud_save"] or "{}")
+        except Exception:
+            existing = {}
+        merged = merge_cloud_save(existing, body.get("save") or body)
+        ts = now_s()
+        db.execute(
+            """
+            UPDATE users
+            SET cloud_save = ?,
+                best_score = MAX(best_score, ?),
+                stage_cleared = MAX(stage_cleared, ?),
+                updated_at = ?
+            WHERE id = ?
+            """,
+            (json.dumps(merged, ensure_ascii=False), merged["bestScore"], merged["stageCleared"], ts, row["id"]),
+        )
+        updated = db.execute("SELECT * FROM users WHERE id = ?", (row["id"],)).fetchone()
+        send_http_json(writer, 200, "OK", {"ok": True, "cloudSave": merged, "user": user_public(updated)})
+        return
+
+    if api_path == "/api/leaderboard" and method == "GET":
+        by_rating_rows = db.execute(
+            "SELECT nickname, avatar, rating, wins, losses, ties, best_score FROM users ORDER BY rating DESC, wins DESC LIMIT 20"
+        ).fetchall()
+        by_score_rows = db.execute(
+            "SELECT nickname, avatar, rating, wins, losses, ties, best_score FROM users WHERE best_score > 0 ORDER BY best_score DESC LIMIT 20"
+        ).fetchall()
+        by_rating = [
+            {
+                "nickname": r["nickname"], "avatar": r["avatar"], "rating": int(r["rating"]),
+                "rankName": rank_name(int(r["rating"])), "wins": int(r["wins"]),
+                "losses": int(r["losses"]), "bestScore": int(r["best_score"]),
+            }
+            for r in by_rating_rows
+        ]
+        by_score = [
+            {
+                "nickname": r["nickname"], "avatar": r["avatar"], "rating": int(r["rating"]),
+                "rankName": rank_name(int(r["rating"])), "wins": int(r["wins"]),
+                "losses": int(r["losses"]), "bestScore": int(r["best_score"]),
+            }
+            for r in by_score_rows
+        ]
+        now_m = time.monotonic()
+        open_rooms = []
+        for r in rooms.values():
+            if r.is_public and r.phase == "waiting" and len(r.players) == 1:
+                host = next(iter(r.players.values()))
+                open_rooms.append({
+                    "room": r.code,
+                    "hostName": host.name,
+                    "hostRating": host.rating,
+                    "hostRank": rank_name(host.rating),
+                    "hostAvatar": host.avatar,
+                    "waitSec": max(0, int(now_m - r.created_mono)),
+                })
+        open_rooms.sort(key=lambda x: x["waitSec"])
+        send_http_json(writer, 200, "OK", {
+            "ok": True,
+            "onlineCount": len(live_conns),
+            "activeRooms": len(rooms),
+            "openRooms": open_rooms[:20],
+            "byRating": by_rating,
+            "byScore": by_score,
+        })
+        return
+
+    send_http_json(writer, 404, "Not Found", {"ok": False, "error": "API not found"})
 
 
 async def handle_ws_loop(conn: WsConn, on_text):
@@ -371,11 +921,17 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
     path = parsed.path
     qs = parse_qs(parsed.query)
 
+    if path.startswith("/api/") or "/api/" in path:
+        await handle_api(method, path, headers, reader, writer)
+        await writer.drain()
+        writer.close()
+        return
+
     if path.endswith("/health"):
         active_matches = sum(1 for r in rooms.values() if r.phase in ("countdown", "playing"))
         send_http_json(writer, 200, "OK", {
             "ok": True,
-            "service": "nebula-gel-ecs-ws",
+            "service": "nebula-gel-ecs-ws-v52",
             "activeSockets": len(live_conns),
             "rooms": len(rooms),
             "activeMatches": active_matches,
@@ -417,15 +973,27 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
     await writer.drain()
 
     player_id = secrets.token_hex(6)
-    name = sanitize_name(qs.get("name", [""])[0])
-    mode = qs.get("mode", [""])[0]
+    token = qs.get("token", [""])[0]
+    auth_row = get_user_by_token(token) if token else None
+    if auth_row:
+        user_id = auth_row["id"]
+        name = auth_row["nickname"]
+        avatar = auth_row["avatar"]
+        rating = int(auth_row["rating"])
+    else:
+        user_id = ""
+        name = sanitize_name(qs.get("name", [""])[0])
+        avatar = sanitize_avatar(qs.get("avatar", ["moon_glass"])[0])
+        rating = 1000
 
-    conn = WsConn(reader, writer, player_id, name)
+    mode = qs.get("mode", [""])[0]
+    is_public = qs.get("public", ["1"])[0] != "0"
+
+    conn = WsConn(reader, writer, player_id, name, user_id=user_id, avatar=avatar, rating=rating)
     live_conns.add(conn)
 
     if mode == "quick":
         try:
-            # Prune closed entries
             quick_queue[:] = [q for q in quick_queue if not q.closed]
             if quick_queue:
                 peer = quick_queue.pop(0)
@@ -454,7 +1022,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
             conn.close_sync(1013, "Server busy")
             live_conns.discard(conn)
             return
-        room = Room(room_code)
+        room = Room(room_code, is_public=is_public)
         rooms[room_code] = room
 
     if len(room.players) >= 2:
@@ -474,6 +1042,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
         "room": room_code,
         "selfId": player_id,
         "phase": room.phase,
+        "isPublic": room.is_public,
         "players": [p.to_dict() for p in room.players.values()],
         "serverNow": now_ms(),
         "startAt": room.start_at or None,
@@ -530,7 +1099,7 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
             conn.last_attack_ms = cur_ms
             kind = "freeze" if msg.get("kind") == "freeze" else "shock"
             try:
-                dur = max(0.8, min(4.5, float(msg.get("duration", 2.0))))
+                dur = max(0.8, min(5.0, float(msg.get("duration", 2.0))))
             except Exception:
                 dur = 2.0
             room.broadcast({
@@ -595,7 +1164,7 @@ async def reaper_loop():
 async def main():
     asyncio.create_task(reaper_loop())
     server = await asyncio.start_server(handle_client, HOST, PORT, backlog=1024, reuse_address=True)
-    print(f"[NebulaGel ECS WS] Listening on {HOST}:{PORT} (max_conns={MAX_CONNECTIONS}, max_rooms={MAX_ROOMS})", flush=True)
+    print(f"[NebulaGel ECS WS v5.2] Listening on {HOST}:{PORT} db={DB_PATH}", flush=True)
     async with server:
         await server.serve_forever()
 

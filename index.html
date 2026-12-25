@@ -429,17 +429,19 @@
     position: absolute;
     top: calc(var(--hud-top) + 66px);
     left: var(--safe-left);
+    right: var(--safe-right);
     display: flex;
     align-items: center;
-    gap: 6px;
+    flex-wrap: nowrap;
+    gap: 5px;
     z-index: 14;
     transition: opacity 0.25s;
   }
   #mode-bar.hidden { opacity: 0; pointer-events: none; }
   #hub-pill {
-    padding: 5px 11px;
+    padding: 4px 9px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     color: var(--text-primary);
     background: rgba(24, 30, 44, 0.88);
@@ -448,10 +450,54 @@
     outline: none;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: transform 0.16s var(--spring), opacity 0.25s;
   }
   #hub-pill:active { transform: scale(0.94); }
+  #user-pill {
+    margin-left: auto;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--gold-1);
+    background: rgba(26, 28, 38, 0.88);
+    border: 1px solid rgba(248, 229, 174, 0.32);
+    cursor: pointer;
+    outline: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 126px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 1;
+    transition: transform 0.16s var(--spring), opacity 0.25s, border-color 0.2s;
+  }
+  #user-pill:active { transform: scale(0.94); }
+  #user-pill.authed {
+    border-color: rgba(248, 229, 174, 0.56);
+    background: linear-gradient(135deg, rgba(44, 36, 22, 0.88), rgba(22, 26, 38, 0.90));
+  }
+  .user-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+  }
+  #user-pill.authed .user-dot {
+    background: var(--gold-1);
+    box-shadow: 0 0 6px rgba(248, 229, 174, 0.72);
+  }
+  #user-pill-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /* Low-perf mobile compatibility class (disables heavy backdrop-filter) */
   body.perf-low .glass,
@@ -806,7 +852,7 @@
     color: var(--text-secondary);
   }
   #mode-pill, #online-pill {
-    padding: 4px 10px;
+    padding: 4px 8px;
     border-radius: 999px;
     font-size: 10.5px;
     font-weight: 600;
@@ -817,7 +863,9 @@
     outline: none;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: transform 0.16s var(--spring), opacity 0.25s, border-color 0.2s, background 0.2s;
   }
   #mode-pill:active, #online-pill:active { transform: scale(0.94); }
@@ -965,6 +1013,310 @@
   #frost-pill.show { opacity: 1; }
 
   /* Online PvP Lobby Modal */
+  #pvp-modal .modal-card, #user-modal .modal-card {
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
+  #pvp-modal .modal-card::-webkit-scrollbar,
+  #user-modal .modal-card::-webkit-scrollbar { display: none; }
+  .pvp-user-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+  }
+  .pvp-user-bar strong { color: var(--gold-1); font-weight: 700; }
+  .pvp-online-chip {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .pvp-public-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .pvp-public-toggle input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--accent);
+  }
+  .pvp-rooms-box {
+    margin-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    padding-top: 10px;
+  }
+  .pvp-rooms-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin-bottom: 6px;
+  }
+  .pvp-refresh-btn {
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  #pvp-open-rooms {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .open-room-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+  }
+  .open-room-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .open-room-host {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .open-room-meta {
+    font-size: 10.5px;
+    color: var(--text-tertiary);
+  }
+  .open-room-join {
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #0b0e14;
+    background: linear-gradient(135deg, var(--accent), #b8f2ff);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .pvp-empty-rooms {
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    text-align: center;
+    padding: 10px 6px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  /* User Center Modal */
+  .user-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(248, 229, 174, 0.10), rgba(123, 227, 255, 0.07));
+    border: 1px solid rgba(248, 229, 174, 0.28);
+    margin-bottom: 10px;
+  }
+  .user-avatar-orb {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background-repeat: no-repeat;
+    background-size: 1400% 100%;
+    border: 1.5px solid rgba(255, 255, 255, 0.42);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    flex-shrink: 0;
+  }
+  .user-meta-col {
+    flex: 1;
+    min-width: 0;
+  }
+  .user-nick-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .user-rank-badge {
+    font-size: 10px;
+    font-weight: 700;
+    color: #101218;
+    background: linear-gradient(135deg, #fff1c2, var(--gold-2));
+    padding: 2px 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .user-sub-stats {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 3px;
+  }
+  .user-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 13px;
+    padding: 3px;
+    margin: 6px 0 11px;
+  }
+  .user-form-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .user-btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .lb-switch-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .lb-chip {
+    flex: 1;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 4px;
+    cursor: pointer;
+  }
+  .lb-chip.active {
+    border-color: var(--gold-1);
+    color: var(--gold-1);
+    background: rgba(248, 229, 174, 0.12);
+  }
+  .lb-list, .match-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lb-row, .match-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.048);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 12px;
+  }
+  .lb-pos {
+    width: 20px;
+    text-align: center;
+    font-weight: 800;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+  .lb-pos.top { color: var(--gold-1); }
+  .lb-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .lb-val {
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+    font-size: 11.5px;
+  }
+  .match-outcome {
+    width: 34px;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 800;
+    border-radius: 8px;
+    padding: 3px 0;
+    flex-shrink: 0;
+  }
+  .match-outcome.win { background: rgba(123, 227, 255, 0.16); color: #9cf0ff; }
+  .match-outcome.lose { background: rgba(255, 118, 128, 0.15); color: #ffabb4; }
+  .match-outcome.tie { background: rgba(248, 229, 174, 0.16); color: var(--gold-1); }
+  .match-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .match-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .match-sub {
+    font-size: 10px;
+    color: var(--text-tertiary);
+  }
+  .match-delta {
+    font-size: 11.5px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .match-delta.pos { color: #8af4d6; }
+  .match-delta.neg { color: #ff9aa6; }
+  .user-msg {
+    min-height: 15px;
+    font-size: 11px;
+    color: #9cf0ff;
+    text-align: center;
+    margin-top: 6px;
+  }
+  .user-msg.err { color: #ff9aa6; }
+  #poster-elo-delta {
+    display: none;
+    margin: 4px auto 2px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    width: fit-content;
+    background: rgba(248, 229, 174, 0.14);
+    border: 1px solid rgba(248, 229, 174, 0.36);
+    color: var(--gold-1);
+  }
+  #poster-elo-delta.show { display: inline-flex; align-items: center; gap: 4px; }
+  #poster-elo-delta.neg {
+    background: rgba(255, 118, 128, 0.12);
+    border-color: rgba(255, 142, 155, 0.34);
+    color: #ffb2bc;
+  }
   .pvp-net-badge {
     display: inline-flex;
     align-items: center;
@@ -1892,9 +2244,10 @@
 
   <!-- Mode Toggle Bar (visible when idle, cleanly below HUD) -->
   <div id="mode-bar">
-    <button id="hub-pill" type="button">模式大厅</button>
+    <button id="hub-pill" type="button">大厅</button>
     <button id="mode-pill" type="button">人机 1v1</button>
     <button id="online-pill" type="button"><span class="online-dot" id="online-dot"></span><span id="online-pill-text">线上对战</span></button>
+    <button id="user-pill" type="button"><span class="user-dot" id="user-dot"></span><span id="user-pill-text">登录</span></button>
   </div>
 
   <!-- Stage Target Indicator (visible in stage mode) -->
@@ -1970,16 +2323,16 @@
       <div class="modal-lock-bar" id="greed-lock-bar"><div class="modal-lock-fill" id="greed-lock-fill"></div></div>
       <div class="choice-stack">
         <button id="btn-greed-safe" class="btn btn-glass choice-btn" type="button">
-          <span class="choice-title-row"><span id="greed-safe-title">稳健落袋 · 立刻 +25%</span><span class="kbd-hint">1</span></span>
-          <span class="choice-desc">安全入账并清除烫蜡，领先保胜首选</span>
+          <span class="choice-title-row"><span id="greed-safe-title">稳健锁分 · +18% + 4s 护盾</span><span class="kbd-hint">1</span></span>
+          <span class="choice-desc">清除烫蜡 + 4秒黄金护盾 + 3颗金壳（2.8×），零风险保胜</span>
         </button>
         <button id="btn-greed-risk" class="btn btn-gold choice-btn" type="button">
-          <span class="choice-title-row"><span id="greed-risk-title">豪赌翻倍 · 押注 40% 冲 2.5×</span><span class="kbd-hint">2</span></span>
-          <span class="choice-desc">加时 +4 秒！6秒内连碎 10 次且不碰烫蜡不断连即赢</span>
+          <span class="choice-title-row"><span id="greed-risk-title">极限对赌 · 押注 45% 冲 2.2×</span><span class="kbd-hint">2</span></span>
+          <span class="choice-desc" id="greed-risk-desc">不加时！6秒连碎22次且不断连，刷2颗烫蜡并锁无敌</span>
         </button>
         <button id="btn-greed-ice" class="btn choice-btn btn-ice" type="button">
-          <span class="choice-title-row"><span id="greed-ice-title">冰封压制 · 冻结对手 4 秒</span><span class="kbd-hint">3</span></span>
-          <span class="choice-desc" id="greed-ice-desc">对手暂停涨分 4 秒 + 场上亮起 4 颗脆裂晶斑</span>
+          <span class="choice-title-row"><span id="greed-ice-title">冰封压制 · 冻结对手 5 秒</span><span class="kbd-hint">3</span></span>
+          <span class="choice-desc" id="greed-ice-desc">对手停涨 5 秒 + 1颗虹彩(3.8×) + 3颗冰晶 +6连击</span>
         </button>
       </div>
     </div>
@@ -2037,6 +2390,7 @@
           <div class="hud-label" id="poster-score-label">本局星云释放分</div>
           <div id="poster-score" class="num">0</div>
           <div id="poster-record-diff" class="num"></div>
+          <div id="poster-elo-delta" class="num"></div>
           <div id="poster-title">星云初学者</div>
         </div>
 
@@ -2092,17 +2446,29 @@
         <button id="btn-pvp-close" class="pvp-close-x" type="button" aria-label="关闭">×</button>
       </div>
       <span class="pvp-net-badge" id="pvp-net-badge">自动选择最快线路</span>
+      <div class="pvp-user-bar">
+        <span id="pvp-user-summary">未登录 · 点匹配自动生成游客账号</span>
+        <span class="pvp-online-chip num" id="pvp-online-count">在线 --</span>
+      </div>
       <div id="pvp-lobby-view">
         <p class="sheet-sub" style="margin-bottom:10px">匹配后自动 3-2-1 同步倒计时 · 屏幕只显示你的捏捏，左侧进度条实时看对手</p>
         <label class="pvp-field-label" for="pvp-name">你的对战昵称</label>
         <input id="pvp-name" class="pvp-input" type="text" maxlength="10" placeholder="输入昵称（如：捏捏王）" autocomplete="off" />
-        <div class="choice-stack" style="margin-top:12px">
+        <label class="pvp-public-toggle"><input id="pvp-public-chk" type="checkbox" checked />公开房间（显示在下方大厅列表供玩家加入）</label>
+        <div class="choice-stack" style="margin-top:10px">
           <button id="btn-pvp-quick" class="btn btn-primary" type="button">快速匹配 · 自动开战</button>
-          <button id="btn-pvp-create" class="btn btn-gold" type="button">创建好友房间（生成房号）</button>
+          <button id="btn-pvp-create" class="btn btn-gold" type="button">创建房间（生成房号）</button>
           <div class="pvp-join-row">
             <input id="pvp-code-input" class="pvp-input num" type="text" maxlength="8" placeholder="输入房间号" autocomplete="off" style="text-transform:uppercase;text-align:center;letter-spacing:0.14em" />
             <button id="btn-pvp-join" class="btn btn-glass" type="button">加入</button>
           </div>
+        </div>
+        <div class="pvp-rooms-box">
+          <div class="pvp-rooms-head">
+            <span>大厅等待中房间（点击即战）</span>
+            <button id="btn-pvp-refresh" class="pvp-refresh-btn" type="button">刷新</button>
+          </div>
+          <div id="pvp-open-rooms"><div class="pvp-empty-rooms">暂无公开等待房间，点「创建房间」当房主</div></div>
         </div>
       </div>
       <div id="pvp-wait-view">
@@ -2190,6 +2556,77 @@
           <button class="perf-chip" data-perf="medium" type="button">均衡</button>
           <button class="perf-chip" data-perf="low" type="button">流畅</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- User Center Modal: Account / Rank / Leaderboard / Match History -->
+  <div id="user-modal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="pvp-head-row">
+        <h2 class="sheet-title" style="margin:0">个人中心 &amp; 天梯榜</h2>
+        <button id="btn-user-close" class="pvp-close-x" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="user-tabs" role="tablist">
+        <button class="hub-tab active" data-user-tab="account" type="button">我的账号</button>
+        <button class="hub-tab" data-user-tab="board" type="button">全服榜单</button>
+        <button class="hub-tab" data-user-tab="matches" type="button">战绩记录</button>
+      </div>
+
+      <div class="hub-pane active" id="user-pane-account">
+        <div id="user-guest-view">
+          <p class="sheet-sub" style="margin-bottom:10px">登录后可参与 ELO 段位排位、云端同步图鉴和战绩，一键游客开玩无需填表</p>
+          <div class="user-form-stack">
+            <button id="btn-auth-guest" class="btn btn-gold" type="button">一键游客登录（立即开战）</button>
+            <input id="auth-username" class="pvp-input" type="text" maxlength="16" placeholder="账号（2-16位中英文/数字）" autocomplete="username" />
+            <input id="auth-password" class="pvp-input" type="password" maxlength="64" placeholder="密码（至少4位）" autocomplete="current-password" />
+            <input id="auth-nickname" class="pvp-input" type="text" maxlength="12" placeholder="昵称（注册时可选）" autocomplete="nickname" />
+            <div class="user-btn-row">
+              <button id="btn-auth-login" class="btn btn-primary" type="button">登录</button>
+              <button id="btn-auth-register" class="btn btn-glass" type="button">注册账号</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="user-authed-view" style="display:none">
+          <div class="user-profile-card">
+            <div class="user-avatar-orb" id="user-avatar-orb"></div>
+            <div class="user-meta-col">
+              <div class="user-nick-row">
+                <span id="user-prof-nick">--</span>
+                <span class="user-rank-badge num" id="user-prof-rank">白银 1000</span>
+              </div>
+              <div class="user-sub-stats num" id="user-prof-stats">0胜 0负 · 最高 0</div>
+            </div>
+          </div>
+          <div class="user-form-stack">
+            <input id="prof-nick-input" class="pvp-input" type="text" maxlength="12" placeholder="修改昵称" autocomplete="off" />
+            <div id="guest-upgrade-box" class="user-form-stack" style="display:none">
+              <div style="font-size:11px;color:var(--gold-1);margin-top:2px">游客升级为正式账号（跨设备保留段位与皮肤）</div>
+              <input id="upgrade-username" class="pvp-input" type="text" maxlength="16" placeholder="绑定账号名（2-16位）" autocomplete="off" />
+              <input id="upgrade-password" class="pvp-input" type="password" maxlength="64" placeholder="设置密码（至少4位）" autocomplete="new-password" />
+            </div>
+            <button id="btn-prof-save" class="btn btn-primary" type="button">保存资料 / 同步当前皮肤</button>
+            <div class="user-btn-row">
+              <button id="btn-sync-cloud" class="btn btn-gold" type="button">云端同步存档</button>
+              <button id="btn-auth-logout" class="btn btn-ghost" type="button">退出登录</button>
+            </div>
+          </div>
+        </div>
+        <div id="user-msg" class="user-msg"></div>
+      </div>
+
+      <div class="hub-pane" id="user-pane-board">
+        <div class="lb-switch-row">
+          <button id="lb-tab-rating" class="lb-chip active" type="button">段位天梯</button>
+          <button id="lb-tab-score" class="lb-chip" type="button">单局高分</button>
+        </div>
+        <div id="lb-online-meta" style="font-size:11px;color:var(--text-tertiary);margin-bottom:6px;text-align:center">在线 -- · 等待房间 --</div>
+        <div id="lb-list" class="lb-list"><div class="pvp-empty-rooms">点击刷新加载榜单…</div></div>
+      </div>
+
+      <div class="hub-pane" id="user-pane-matches">
+        <div id="match-list" class="match-list"><div class="pvp-empty-rooms">登录后查看最近 10 场线上对战记录</div></div>
       </div>
     </div>
   </div>
@@ -2454,25 +2891,29 @@
   const INVINCIBLE_COOLDOWN = 5.0;
   const HOT_PENALTY_RATIO = 0.12;
   const HOT_PENALTY_MIN = 3500;
-  const HOT_PENALTY_MAX = 45000;
+  const HOT_PENALTY_MAX = 35000;
   const SCORCH_DURATION = 0.65;
   const CHAIN_COOLDOWN = 4.0;
   const CHAIN_SPAWN_CHANCE = 0.15;
   const GREED_TRIGGER_ELAPSED = 21.0;
-  const GREED_SAFE_RATIO = 0.25;
-  const GREED_SAFE_MIN = 15000;
-  const WAGER_STAKE_RATIO = 0.40;
+  const GREED_SAFE_RATIO = 0.18;
+  const GREED_SAFE_MIN = 10000;
+  const GREED_SAFE_MAX = 90000;
+  const WAGER_STAKE_RATIO = 0.45;
   const WAGER_MIN_STAKE = 12000;
-  const WAGER_BONUS_TIME = 5.0;
-  const WAGER_DURATION = 6.5;
-  const WAGER_TARGET_HITS = 10;
+  const WAGER_MAX_STAKE = 180000;
+  const WAGER_BONUS_TIME = 0.0;
+  const WAGER_DURATION = 6.0;
+  const WAGER_TARGET_HITS = 22;
   const GREED_LOCK_MS = 900;
   const OT_LOCK_MS = 750;
   const OVERTIME_SECONDS = 4.0;
   const OVERTIME_DECISION_SEC = 4.0;
   const AD_PREVIEW_SEC = 3.0;
-  const ICE_FREEZE_SEC = 4.0;
-  const STARTER_TARGET = 480000;
+  const ICE_FREEZE_SEC = 5.0;
+  const ICE_ONLINE_FREEZE_SEC = 4.5;
+  const ICE_SOLO_BONUS_TIME = 4.5;
+  const STARTER_TARGET = 360000;
   const RIVAL_NAMES = ['脆皮狂魔', '手速天花板', '蜡壳粉碎机', '夜猫捏捏王', '琉璃控'];
   const KNEAD_STEP_PX = 48;
   const MIN_HARVEST_INTERVAL = 0.085;
@@ -2484,12 +2925,12 @@
 
   // 6-Stage Campaign Progression
   const STAGES = [
-    { id: 1, name: '初破薄霜', target: 160000, duration: 40, hotFreq: 8.5, rareBoost: 1.0, reward: '解锁 抹茶奶霜 进度+45%' },
-    { id: 2, name: '晶斑初绽', target: 260000, duration: 42, hotFreq: 7.2, rareBoost: 1.25, reward: '解锁 冰晶星蜡 强化' },
-    { id: 3, name: '熔蜡试炼', target: 360000, duration: 45, hotFreq: 5.8, rareBoost: 1.4, reward: '烫蜡冷却必转金壳' },
-    { id: 4, name: '星辉无敌', target: 460000, duration: 48, hotFreq: 5.2, rareBoost: 1.55, reward: '18 连击无敌纯冲刺' },
-    { id: 5, name: '虹彩狂潮', target: 580000, duration: 50, hotFreq: 4.6, rareBoost: 1.8, reward: '虹彩秘蜡爆率飙升' },
-    { id: 6, name: '黑绒巅峰', target: 720000, duration: 55, hotFreq: 4.0, rareBoost: 2.1, reward: '专属「皇家鎏金黑绒」' },
+    { id: 1, name: '初破薄霜', target: 150000, duration: 40, hotFreq: 8.5, rareBoost: 1.0, reward: '解锁 抹茶奶霜 进度+45%' },
+    { id: 2, name: '晶斑初绽', target: 240000, duration: 42, hotFreq: 7.2, rareBoost: 1.25, reward: '解锁 冰晶星蜡 强化' },
+    { id: 3, name: '熔蜡试炼', target: 330000, duration: 45, hotFreq: 5.8, rareBoost: 1.4, reward: '烫蜡冷却必转金壳' },
+    { id: 4, name: '星辉无敌', target: 420000, duration: 48, hotFreq: 5.2, rareBoost: 1.55, reward: '18 连击无敌纯冲刺' },
+    { id: 5, name: '虹彩狂潮', target: 540000, duration: 50, hotFreq: 4.6, rareBoost: 1.8, reward: '虹彩秘蜡爆率飙升' },
+    { id: 6, name: '黑绒巅峰', target: 680000, duration: 55, hotFreq: 4.0, rareBoost: 2.1, reward: '专属「皇家鎏金黑绒」' },
   ];
 
   // Hardcoded RNG probabilities (also disclosed in delivery report)
@@ -2499,8 +2940,8 @@
     LEGENDARY: 0.04,
     HIDDEN_EGG: 0.003,
     CRIT: 0.065,             // Lowered crit rate (6.5%) for higher-impact crits!
-    CRIT_MULT: 3.8,          // Massive 3.8× normal crit damage!
-    CRIT_MULT_FEVER: 4.5,    // 4.5× in Fever / Invincible!
+    CRIT_MULT: 3.2,          // Crisp 3.2× normal crit (calibrated for 30-65万 economy)
+    CRIT_MULT_FEVER: 3.8,    // 3.8× in Fever / Invincible!
     CRIT_PITY_HARD: 16,      // Guaranteed thrilling crit every 16 non-crits
     PITY_RARE_START: 4,      // Dry streak >= 4 adds +8% Rare & +2% Legendary per pull
     PITY_RARE_STEP: 0.08,
@@ -3088,6 +3529,8 @@
   const btnGreedSafe = document.getElementById('btn-greed-safe');
   const greedSafeTitle = document.getElementById('greed-safe-title');
   const btnGreedRisk = document.getElementById('btn-greed-risk');
+  const greedRiskTitle = document.getElementById('greed-risk-title');
+  const greedRiskDesc = document.getElementById('greed-risk-desc');
   const btnGreedIce = document.getElementById('btn-greed-ice');
   const greedIceTitle = document.getElementById('greed-ice-title');
   const greedIceDesc = document.getElementById('greed-ice-desc');
@@ -3149,6 +3592,11 @@
   const pvpModal = document.getElementById('pvp-modal');
   const btnPvpClose = document.getElementById('btn-pvp-close');
   const pvpNetBadge = document.getElementById('pvp-net-badge');
+  const pvpUserSummary = document.getElementById('pvp-user-summary');
+  const pvpOnlineCount = document.getElementById('pvp-online-count');
+  const pvpPublicChk = document.getElementById('pvp-public-chk');
+  const btnPvpRefresh = document.getElementById('btn-pvp-refresh');
+  const pvpOpenRooms = document.getElementById('pvp-open-rooms');
   const pvpLobbyView = document.getElementById('pvp-lobby-view');
   const pvpWaitView = document.getElementById('pvp-wait-view');
   const pvpNameInput = document.getElementById('pvp-name');
@@ -3164,6 +3612,36 @@
   const btnExitRoom = document.getElementById('btn-exit-room');
   const battleBanner = document.getElementById('battle-banner');
   const codexProgFill = document.getElementById('codex-prog-fill');
+  const userPill = document.getElementById('user-pill');
+  const userPillText = document.getElementById('user-pill-text');
+  const userModal = document.getElementById('user-modal');
+  const btnUserClose = document.getElementById('btn-user-close');
+  const userGuestView = document.getElementById('user-guest-view');
+  const userAuthedView = document.getElementById('user-authed-view');
+  const btnAuthGuest = document.getElementById('btn-auth-guest');
+  const authUsername = document.getElementById('auth-username');
+  const authPassword = document.getElementById('auth-password');
+  const authNickname = document.getElementById('auth-nickname');
+  const btnAuthLogin = document.getElementById('btn-auth-login');
+  const btnAuthRegister = document.getElementById('btn-auth-register');
+  const userAvatarOrb = document.getElementById('user-avatar-orb');
+  const userProfNick = document.getElementById('user-prof-nick');
+  const userProfRank = document.getElementById('user-prof-rank');
+  const userProfStats = document.getElementById('user-prof-stats');
+  const profNickInput = document.getElementById('prof-nick-input');
+  const guestUpgradeBox = document.getElementById('guest-upgrade-box');
+  const upgradeUsername = document.getElementById('upgrade-username');
+  const upgradePassword = document.getElementById('upgrade-password');
+  const btnProfSave = document.getElementById('btn-prof-save');
+  const btnSyncCloud = document.getElementById('btn-sync-cloud');
+  const btnAuthLogout = document.getElementById('btn-auth-logout');
+  const userMsg = document.getElementById('user-msg');
+  const lbTabRating = document.getElementById('lb-tab-rating');
+  const lbTabScore = document.getElementById('lb-tab-score');
+  const lbOnlineMeta = document.getElementById('lb-online-meta');
+  const lbList = document.getElementById('lb-list');
+  const matchList = document.getElementById('match-list');
+  const posterEloDelta = document.getElementById('poster-elo-delta');
 
   const settlement = document.getElementById('settlement');
   const posterCard = document.getElementById('poster-card');
@@ -3448,6 +3926,29 @@
       else if (r < 0.42 * stageRareBoost) cell.special = 'crystal';
       else cell.special = 'sweet';
       cur++;
+    }
+  }
+
+  function assignSpecialCells(type, count) {
+    const pool = [];
+    for (let i = 0; i < WAX_PLATE_COUNT; i++) {
+      const p = waxPlates[i];
+      if (p.state < 2 && p.special === 'none') pool.push(p);
+    }
+    if (!pool.length) {
+      for (let i = 0; i < WAX_PLATE_COUNT; i++) {
+        const p = waxPlates[i];
+        if (p.state < 2 && p.special !== type) pool.push(p);
+      }
+    }
+    let placed = 0;
+    while (placed < count && pool.length) {
+      const idx = Math.floor(Math.random() * pool.length);
+      const cell = pool.splice(idx, 1)[0];
+      cell.special = type;
+      cell.crackGlow = 1;
+      cell.hotTimer = type === 'hot' ? HOT_WAX_DURATION : 0;
+      placed++;
     }
   }
 
@@ -3897,11 +4398,278 @@
   let battleMode = true;
   let rivalName = urlParams.get('rival') || RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)];
   let rivalScore = 0;
-  let rivalTargetFinal = friendTarget || (300000 + Math.floor(Math.random() * 110000));
+  let rivalTargetFinal = friendTarget || (320000 + Math.floor(Math.random() * 140000));
   let rivalFreezeTimer = 0;
   let rivalSlowTimer = 0;
   let rivalSurgeTimer = 0;
   let rivalSurgeMult = 1;
+
+  // User Auth / ELO / Cloud Save / Leaderboard State
+  const AUTH_TOKEN_KEY = 'nebula_auth_token';
+  const API_FALLBACK = 'https://saucodesense.com/nebula/api';
+  const auth = {
+    token: Platform.storage.get(AUTH_TOKEN_KEY, '') || '',
+    user: null,
+    matches: [],
+    board: null,
+    lbMode: 'rating',
+    busy: false,
+  };
+
+  function resolveApiBase() {
+    const custom = urlParams.get('api');
+    if (custom) return custom.replace(/\/+$/, '');
+    const host = location.hostname || '';
+    if (host.includes('saucodesense.com')) {
+      const basePath = location.pathname.endsWith('/')
+        ? location.pathname
+        : location.pathname.replace(/\/[^/]*$/, '/');
+      return `${location.origin}${basePath}api`;
+    }
+    return API_FALLBACK;
+  }
+
+  async function apiRequest(path, opts = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+    const res = await fetch(`${resolveApiBase()}${path}`, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: '服务器响应异常' }));
+    if (!res.ok || data.ok === false) {
+      const err = new Error(data.error || `请求失败 (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function setUserMsg(text, isErr = false) {
+    if (!userMsg) return;
+    userMsg.textContent = text || '';
+    userMsg.classList.toggle('err', !!isErr);
+  }
+
+  function applyCloudSaveToLocal(cs) {
+    if (!cs || typeof cs !== 'object') return;
+    let changed = false;
+    if (Number(cs.bestScore) > save.bestScore) { save.bestScore = Number(cs.bestScore); changed = true; }
+    if (Number(cs.stageCleared) > (save.stageCleared || 0)) { save.stageCleared = Number(cs.stageCleared); changed = true; }
+    if (Array.isArray(cs.unlockedSpecimens)) {
+      const merged = Array.from(new Set([...save.unlockedSpecimens, ...cs.unlockedSpecimens]));
+      if (merged.length !== save.unlockedSpecimens.length) { save.unlockedSpecimens = merged; changed = true; }
+    }
+    if (Array.isArray(cs.achievements)) {
+      const merged = Array.from(new Set([...save.achievements, ...cs.achievements]));
+      if (merged.length !== save.achievements.length) { save.achievements = merged; changed = true; }
+    }
+    if (cs.eggFound && !save.eggFound) { save.eggFound = true; changed = true; }
+    if (cs.tutorialDone && !save.tutorialDone) { save.tutorialDone = true; changed = true; }
+    if (Number(cs.wins1v1) > (save.wins1v1 || 0)) { save.wins1v1 = Number(cs.wins1v1); changed = true; }
+    if (changed) persistSave();
+  }
+
+  function renderAuthUI() {
+    const u = auth.user;
+    if (u) {
+      userPill.classList.add('authed');
+      userPillText.textContent = `${u.nickname}·${u.rankName}`;
+      userGuestView.style.display = 'none';
+      userAuthedView.style.display = 'block';
+      userProfNick.textContent = u.nickname;
+      userProfRank.textContent = `${u.rankName} ${u.rating}`;
+      userProfStats.textContent = `${u.wins}胜 ${u.losses}负 ${u.ties || 0}平 · 最高 ${fmtCompact(Math.max(u.bestScore || 0, save.bestScore))}`;
+      profNickInput.value = u.nickname;
+      guestUpgradeBox.style.display = u.isGuest ? 'flex' : 'none';
+      const avSpec = getSpecimen(u.avatar || save.activeSpecimenId);
+      if (blenderAtlasReady) {
+        userAvatarOrb.style.backgroundImage = `url("${BLENDER_ATLAS_URL}")`;
+        const posPct = SPECIMENS.length > 1 ? (avSpec.atlasIdx / (SPECIMENS.length - 1)) * 100 : 0;
+        userAvatarOrb.style.backgroundPosition = `${posPct.toFixed(3)}% 0%`;
+      } else {
+        userAvatarOrb.style.background = `radial-gradient(circle at 32% 30%, ${avSpec.core}, ${avSpec.mid}, ${avSpec.deep})`;
+      }
+      if (pvpUserSummary) {
+        pvpUserSummary.innerHTML = `<strong>${escHtml(u.nickname)}</strong> · ${escHtml(u.rankName)} ${u.rating}`;
+      }
+      if (pvpNameInput && !pvpNameInput.value) pvpNameInput.value = u.nickname;
+    } else {
+      userPill.classList.remove('authed');
+      userPillText.textContent = '登录';
+      userGuestView.style.display = 'block';
+      userAuthedView.style.display = 'none';
+      if (pvpUserSummary) {
+        pvpUserSummary.textContent = '未登录 · 点匹配自动生成游客账号';
+      }
+    }
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function setAuthToken(tok, user) {
+    auth.token = tok || '';
+    auth.user = user || null;
+    if (auth.token) Platform.storage.set(AUTH_TOKEN_KEY, auth.token);
+    else Platform.storage.remove(AUTH_TOKEN_KEY);
+    if (user && user.nickname) {
+      save.pvpName = user.nickname;
+      if (pvpNameInput) pvpNameInput.value = user.nickname;
+      persistSave();
+    }
+    if (user && user.cloudSave) applyCloudSaveToLocal(user.cloudSave);
+    renderAuthUI();
+  }
+
+  async function initAuthSilent() {
+    if (!auth.token) { renderAuthUI(); return; }
+    try {
+      const data = await apiRequest('/me');
+      auth.user = data.user;
+      auth.matches = data.matches || [];
+      if (data.user && data.user.cloudSave) applyCloudSaveToLocal(data.user.cloudSave);
+      renderAuthUI();
+    } catch (err) {
+      if (err && err.status === 401) setAuthToken('', null);
+      else renderAuthUI();
+    }
+  }
+
+  async function ensureGuestAuth() {
+    if (auth.user && auth.token) return true;
+    try {
+      const nick = sanitizeNick((pvpNameInput && pvpNameInput.value) || save.pvpName);
+      const data = await apiRequest('/guest', {
+        method: 'POST',
+        body: { nickname: nick, avatar: save.activeSpecimenId || 'moon_glass' },
+      });
+      setAuthToken(data.token, data.user);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function syncCloudSave(silent = true) {
+    if (!auth.token) return;
+    try {
+      const data = await apiRequest('/sync-save', {
+        method: 'POST',
+        body: {
+          save: {
+            bestScore: save.bestScore,
+            stageCleared: save.stageCleared || 0,
+            unlockedSpecimens: save.unlockedSpecimens,
+            achievements: save.achievements,
+            activeSpecimenId: save.activeSpecimenId,
+            codexProgress: save.codexProgress || 0,
+            tutorialDone: !!save.tutorialDone,
+            eggFound: !!save.eggFound,
+            wins1v1: save.wins1v1 || 0,
+          },
+        },
+      });
+      if (data.user) auth.user = data.user;
+      if (data.cloudSave) applyCloudSaveToLocal(data.cloudSave);
+      renderAuthUI();
+      if (!silent) setUserMsg('云端存档同步成功');
+    } catch (err) {
+      if (!silent) setUserMsg(err.message || '同步失败', true);
+    }
+  }
+
+  function renderLeaderboardUI() {
+    const b = auth.board;
+    if (!b) return;
+    const list = auth.lbMode === 'score' ? (b.byScore || []) : (b.byRating || []);
+    lbOnlineMeta.textContent = `当前在线 ${b.onlineCount || 0} 人 · 活跃房间 ${b.activeRooms || 0}`;
+    if (!list.length) {
+      lbList.innerHTML = '<div class="pvp-empty-rooms">暂无上榜记录，快来打一局抢占榜首！</div>';
+      return;
+    }
+    lbList.innerHTML = list.map((item, idx) => {
+      const val = auth.lbMode === 'score'
+        ? `${fmtCompact(item.bestScore)}`
+        : `${item.rankName} ${item.rating}`;
+      return `<div class="lb-row"><span class="lb-pos num ${idx < 3 ? 'top' : ''}">${idx + 1}</span><span class="lb-name">${escHtml(item.nickname)}</span><span class="lb-val num">${escHtml(val)}</span></div>`;
+    }).join('');
+  }
+
+  function renderOpenRoomsUI() {
+    const b = auth.board;
+    if (!pvpOnlineCount || !pvpOpenRooms) return;
+    pvpOnlineCount.textContent = b ? `在线 ${b.onlineCount || 0}` : '在线 --';
+    const open = (b && Array.isArray(b.openRooms)) ? b.openRooms : [];
+    if (!open.length) {
+      pvpOpenRooms.innerHTML = '<div class="pvp-empty-rooms">暂无公开等待房间，点「创建房间」当房主</div>';
+      return;
+    }
+    pvpOpenRooms.innerHTML = open.map(r => (
+      `<div class="open-room-row"><div class="open-room-info"><span class="open-room-host">${escHtml(r.hostName)} · ${escHtml(r.hostRank)} ${r.hostRating}</span><span class="open-room-meta num">房号 ${escHtml(r.room)} · 等待 ${r.waitSec}s</span></div><button class="open-room-join" type="button" data-join-room="${escHtml(r.room)}">加入</button></div>`
+    )).join('');
+    pvpOpenRooms.querySelectorAll('.open-room-join').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.joinRoom || '';
+        if (code) connectOnlineRoom(code, false);
+      });
+    });
+  }
+
+  function renderMatchesUI() {
+    if (!auth.user) {
+      matchList.innerHTML = '<div class="pvp-empty-rooms">登录后查看最近 10 场线上对战记录</div>';
+      return;
+    }
+    if (!auth.matches.length) {
+      matchList.innerHTML = '<div class="pvp-empty-rooms">还没有线上排位战绩，快去匹配一局！</div>';
+      return;
+    }
+    matchList.innerHTML = auth.matches.map((m) => {
+      const label = m.outcome === 'win' ? '胜' : m.outcome === 'lose' ? '负' : '平';
+      const sign = m.delta >= 0 ? `+${m.delta}` : `${m.delta}`;
+      const dCls = m.delta >= 0 ? 'pos' : 'neg';
+      return `<div class="match-row"><span class="match-outcome ${m.outcome}">${label}</span><div class="match-main"><div class="match-title">vs ${escHtml(m.rivalName)}</div><div class="match-sub num">${fmtCompact(m.myScore)} : ${fmtCompact(m.rivalScore)} · 房号 ${escHtml(m.room)}</div></div><span class="match-delta num ${dCls}">${sign}</span></div>`;
+    }).join('');
+  }
+
+  async function refreshLobbyAndLeaderboard() {
+    try {
+      const data = await apiRequest('/leaderboard');
+      auth.board = data;
+      renderLeaderboardUI();
+      renderOpenRoomsUI();
+    } catch (_) {
+      if (pvpOnlineCount) pvpOnlineCount.textContent = '在线 --';
+    }
+  }
+
+  async function refreshMe() {
+    if (!auth.token) { renderMatchesUI(); return; }
+    try {
+      const data = await apiRequest('/me');
+      auth.user = data.user;
+      auth.matches = data.matches || [];
+      renderAuthUI();
+      renderMatchesUI();
+    } catch (err) {
+      if (err && err.status === 401) setAuthToken('', null);
+    }
+  }
+
+  function openUserModal(tab = 'account') {
+    Sound.unlock();
+    setUserMsg('');
+    renderAuthUI();
+    userModal.querySelectorAll('.hub-tab').forEach(b => b.classList.toggle('active', b.dataset.userTab === tab));
+    userModal.querySelectorAll('.hub-pane').forEach(p => p.classList.toggle('active', p.id === `user-pane-${tab}`));
+    userModal.classList.add('show');
+    if (tab === 'board') refreshLobbyAndLeaderboard();
+    else if (tab === 'matches') refreshMe();
+    else if (auth.token) refreshMe();
+  }
 
   // Real-Time Online 1v1 PvP Engine (Domestic ECS WSS / Cloudflare DO / Local LAN WS shared protocol)
   const CLOUD_WS_FALLBACK = 'wss://saucodesense.com/nebula/ws';
@@ -3911,7 +4679,11 @@
     room: '',
     selfId: '',
     myName: '',
+    myRating: 1000,
+    myRankName: '白银',
     rivalName: '对手',
+    rivalRating: 1000,
+    rivalRankName: '白银',
     rivalScoreTarget: 0,
     rivalCombo: 0,
     rivalFever: false,
@@ -4089,8 +4861,17 @@
     online.lastSyncedFever = null;
 
     if (Array.isArray(msg.players)) {
+      const me = msg.players.find(p => p.id === online.selfId);
+      if (me) {
+        online.myRating = Number(me.rating) || (auth.user ? auth.user.rating : 1000);
+        online.myRankName = me.rankName || (auth.user ? auth.user.rankName : '白银');
+      }
       const rv = msg.players.find(p => p.id !== online.selfId);
-      if (rv && rv.name) online.rivalName = rv.name;
+      if (rv) {
+        if (rv.name) online.rivalName = rv.name;
+        online.rivalRating = Number(rv.rating) || 1000;
+        online.rivalRankName = rv.rankName || '白银';
+      }
     }
 
     pvpModal.classList.remove('show');
@@ -4103,7 +4884,7 @@
     state = 'countdown';
     modeBar.classList.add('hidden');
     firstHint.classList.add('hidden');
-    countdownVs.textContent = `${online.myName}  vs  ${online.rivalName}`;
+    countdownVs.textContent = `${online.myName} (${online.myRankName} ${online.myRating})  vs  ${online.rivalName} (${online.rivalRankName} ${online.rivalRating})`;
     countdownNum.classList.remove('go', 'pop');
     countdownNum.textContent = '3';
     countdownSub.textContent = `房间 ${online.room} · 双方同步开战，左侧实时看对手`;
@@ -4267,10 +5048,16 @@
     }
   }
 
-  function connectOnlineRoom(roomCode, isQuickMatch) {
+  async function connectOnlineRoom(roomCode, isQuickMatch) {
     Sound.unlock();
     closeOnlineSocket();
-    online.myName = sanitizeNick(pvpNameInput.value || save.pvpName);
+    if (!auth.token) {
+      pvpWaitStatus.textContent = '正在准备游客排位账号…';
+      await ensureGuestAuth();
+    }
+    online.myName = (auth.user && auth.user.nickname)
+      ? auth.user.nickname
+      : sanitizeNick(pvpNameInput.value || save.pvpName);
     pvpNameInput.value = online.myName;
     save.pvpName = online.myName;
     persistSave();
@@ -4287,9 +5074,12 @@
     syncOnlinePill();
 
     const base = resolveWsBase();
+    const tokQ = auth.token ? `&token=${encodeURIComponent(auth.token)}` : '';
+    const avQ = `&avatar=${encodeURIComponent(save.activeSpecimenId || 'moon_glass')}`;
+    const pubQ = `&public=${(pvpPublicChk && !pvpPublicChk.checked) ? '0' : '1'}`;
     const wsUrl = isQuickMatch
-      ? `${base}?mode=quick&name=${encodeURIComponent(online.myName)}`
-      : `${base}?room=${encodeURIComponent(online.room)}&name=${encodeURIComponent(online.myName)}`;
+      ? `${base}?mode=quick&name=${encodeURIComponent(online.myName)}${tokQ}${avQ}`
+      : `${base}?room=${encodeURIComponent(online.room)}&name=${encodeURIComponent(online.myName)}${tokQ}${avQ}${pubQ}`;
 
     let ws;
     try {
@@ -4336,11 +5126,13 @@
   function openPvpModal(autoJoinRoom = '') {
     Sound.unlock();
     if (!pvpNameInput.value) {
-      pvpNameInput.value = save.pvpName || '';
+      pvpNameInput.value = (auth.user && auth.user.nickname) || save.pvpName || '';
     }
     pvpErrMsg.textContent = '';
+    renderAuthUI();
     updateOnlineBadge();
     pvpModal.classList.add('show');
+    refreshLobbyAndLeaderboard();
     if (autoJoinRoom) {
       const code = String(autoJoinRoom).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
       if (code) {
@@ -4383,7 +5175,7 @@
   }
 
   function getLayerMult() {
-    return Math.min(2.2, 1 + (waxLayer - 1) * 0.25);
+    return Math.min(1.6, 1 + (waxLayer - 1) * 0.12);
   }
 
   function getLayerName() {
@@ -4391,9 +5183,9 @@
   }
 
   function getMultiplier() {
-    // Calibrated 30-40万 economy (max 3.0× normal, 4.5× Fever)
-    const base = Math.min(3.0, 1 + Math.floor(combo / 4) * 0.25);
-    return fever ? Math.min(4.5, base + 1.5) : base;
+    // Calibrated 30-65万 economy (max 2.0× normal, 2.5× Fever)
+    const base = Math.min(2.0, 1 + Math.floor(combo / 5) * 0.2);
+    return fever ? Math.min(2.5, base + 0.5) : base;
   }
 
   // v5 Gameplay State: Stages, Tutorial, Invincible Rush, Scorch, Crit Pity
@@ -4405,6 +5197,7 @@
   let critDryStreak = 0;
   let invincibleTimer = 0;
   let invincibleGraceTimer = 0;
+  let greedShieldTimer = 0;
   let invincibleCooldown = 0;
   let lastInvWarnSec = 5;
   let scorchTimer = 0;
@@ -4667,24 +5460,7 @@
     rivalRail.classList.toggle('rival-only-hide', !battleMode);
     rivalLegend.style.display = battleMode ? 'inline' : 'none';
     rivalRailScore.style.display = battleMode ? 'block' : 'none';
-    if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
-      }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
-    } else if (battleMode) {
+    if (battleMode && !activeStage) {
       const rvRatio = Math.max(0, Math.min(1, rivalScore / maxScale));
       rivalFill.style.transform = `scaleY(${rvRatio.toFixed(3)})`;
       const rvFrozen = online.active ? false : rivalFreezeTimer > 0;
@@ -4698,13 +5474,13 @@
       rivalRailScore.classList.toggle('fever', rvFever);
     }
 
-    const tickBottom = `${(Math.max(0.08, Math.min(0.92, (battleMode ? rivalScore : ghostBaseline) / maxScale)) * 100).toFixed(1)}%`;
+    const tickBottom = `${(Math.max(0.08, Math.min(0.92, (activeStage ? activeStage.target : (battleMode ? rivalScore : ghostBaseline)) / maxScale)) * 100).toFixed(1)}%`;
     if (tickBottom !== hudCache.tickBottom) {
       hudCache.tickBottom = tickBottom;
       ghostTick.style.bottom = tickBottom;
     }
 
-    const diff = battleMode ? (rivalScore - score) : (ghostBaseline - score);
+    const diff = activeStage ? (activeStage.target - score) : (battleMode ? (rivalScore - score) : (ghostBaseline - score));
     const passed = diff <= 0;
     const near = !passed && diff <= refTop * 0.12;
     if (passed !== hudCache.ghostPassed) {
@@ -4717,22 +5493,9 @@
     }
     let gText = '';
     if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
-      }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
+      gText = passed
+        ? `第${activeStage.id}关已达标 +${fmtCompact(-diff)}`
+        : `第${activeStage.id}关差 ${fmtCompact(diff)} 通关`;
     } else if (battleMode) {
       if (online.active) {
         if (state === 'countdown') {
@@ -4782,6 +5545,7 @@
     critDryStreak = 0;
     invincibleTimer = 0;
     invincibleGraceTimer = 0;
+    greedShieldTimer = 0;
     invincibleCooldown = 0;
     lastInvWarnSec = 5;
     scorchTimer = 0;
@@ -4838,7 +5602,7 @@
     roundWonWager = false;
     rivalName = urlParams.get('rival') || RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)];
     rivalScore = 0;
-    rivalTargetFinal = friendTarget || (420000 + Math.floor(Math.random() * 140000));
+    rivalTargetFinal = friendTarget || (320000 + Math.floor(Math.random() * 140000));
     rivalFreezeTimer = 0;
     rivalSlowTimer = 0;
     rivalSurgeTimer = 1.8;
@@ -4962,10 +5726,22 @@
           hitPlate.state = 2;
           hitPlate.crackGlow = 1;
           spawnWaxShards(x, y, 16, true);
-          addScorePoints(5000, x, y - 28, '无敌破烫 +5,000', '#ffe994', 1.28, false);
+          addScorePoints(2200, x, y - 28, '无敌破烫 +2,200', '#ffe994', 1.24, false);
           Sound.playShellShatter();
           Platform.vibrate('medium');
           if (tutActive && tutStep === 3) advanceTut(1);
+          updateHUD();
+          return;
+        }
+        if (greedShieldTimer > 0) {
+          // Golden Shield from Option 1 absorbs hot wax safely!
+          greedShieldTimer = 0;
+          invincibleGlow.classList.remove('grace');
+          invincibleBar.classList.remove('show', 'grace');
+          showIsland('黄金护盾！已抵消烫蜡伤害', 1600);
+          spawnFloat(x, y - 22, '护盾抵消', '#f8e5ae', 1.18, '稳健保胜');
+          Sound.playChime('safe');
+          Platform.vibrate('light');
           updateHUD();
           return;
         }
@@ -5012,8 +5788,8 @@
       showIsland('狂热模式 · 倍率飙升');
       Platform.vibrate('combo');
     }
-    // Forward warning at 14..17 combo before activating Invincible at 18!
-    if (invincibleTimer <= 0 && invincibleCooldown <= 0 && combo >= INVINCIBLE_THRESHOLD) {
+    // Forward warning at 14..17 combo before activating Invincible at 18! (Blocked during Risk Wager)
+    if (!riskActive && invincibleTimer <= 0 && invincibleCooldown <= 0 && combo >= INVINCIBLE_THRESHOLD) {
       invincibleTimer = INVINCIBLE_DURATION;
       lastInvWarnSec = 5;
       Sound.playChime('record');
@@ -5044,14 +5820,14 @@
         Platform.vibrate('heavy');
         flashAlpha = 0.28;
         flashColor = '#f8e5ae';
-        spawnFloat(cx, cy - 42, `对赌大胜 +${fmtCompact(net)}`, '#f8e5ae', 1.38, '押注返还 ×2.5');
-        showIsland(`豪赌大胜 · 净赚 +${fmtNum(net)} 分`, 2400);
+        spawnFloat(cx, cy - 42, `对赌大胜 +${fmtCompact(net)}`, '#f8e5ae', 1.38, '押注返还 ×2.2');
+        showIsland(`极限对赌大胜 · 净赚 +${fmtNum(net)} 分`, 2400);
       }
     }
 
     const coreInfo = fromChain ? { rarity: Math.random() < 0.25 ? 'rare' : 'common', isChain: false } : activeCore;
     const rarity = coreInfo.rarity;
-    // Lowered crit rate (6.5% + pity at 16), MASSIVE crit damage (3.8× normal / 4.5× fever or invincible!)
+    // Lowered crit rate (6.5% + pity at 16), calibrated crit damage (3.2× normal / 3.8× fever or invincible!)
     let isCrit = false;
     if (rarity === 'common' || rarity === 'rare') {
       if (critDryStreak >= RNG.CRIT_PITY_HARD || Math.random() < RNG.CRIT) {
@@ -5062,8 +5838,8 @@
       }
     }
     const critMult = isCrit ? ((fever || invincibleTimer > 0) ? RNG.CRIT_MULT_FEVER : RNG.CRIT_MULT) : 1;
-    // Calibrated 45s economy
-    const basePts = rarity === 'egg' ? 14000 : rarity === 'legendary' ? 6200 : rarity === 'rare' ? 2400 : 950;
+    // Calibrated 45s economy targeting 30万–65万
+    const basePts = rarity === 'egg' ? 2600 : rarity === 'legendary' ? 1150 : rarity === 'rare' ? 520 : 260;
     const isGold = rarity === 'legendary' || rarity === 'egg';
 
     let waxRes = { shatteredAll: false, specialHit: 'none' };
@@ -5074,16 +5850,18 @@
       advanceTut(1);
     }
 
-    const specialMult = isChargeBurst ? 2.4
-      : waxRes.specialHit === 'mythic' ? 8.0
-      : waxRes.specialHit === 'prism' ? 5.0
-      : waxRes.specialHit === 'gold' ? 3.5
-      : waxRes.specialHit === 'crystal' ? 2.6
-      : waxRes.specialHit === 'sweet' ? 1.8 : 1.0;
-    const invBonus = invincibleTimer > 0 ? 1.35 : 1.0;
+    const specialMult = isChargeBurst ? 2.0
+      : waxRes.specialHit === 'mythic' ? 5.5
+      : waxRes.specialHit === 'prism' ? 3.8
+      : waxRes.specialHit === 'gold' ? 2.8
+      : waxRes.specialHit === 'crystal' ? 2.2
+      : waxRes.specialHit === 'sweet' ? 1.6 : 1.0;
+    const invBonus = invincibleTimer > 0 ? 1.25 : 1.0;
     const scorchDebuff = scorchTimer > 0 ? 0.5 : 1.0;
     const onlineDebuff = online.active ? (online.selfFreezeTimer > 0 ? 0.5 : online.selfShockTimer > 0 ? 0.75 : 1.0) : 1.0;
-    const mult = getMultiplier() * critMult * invBonus * scorchDebuff * (overtimeBoost ? 1.5 : 1) * getLayerMult() * specialMult * onlineDebuff;
+    const rawMult = getMultiplier() * critMult * invBonus * scorchDebuff * (overtimeBoost ? 1.5 : 1) * getLayerMult() * specialMult * onlineDebuff;
+    // Hard single-hit multiplier cap prevents exponential 10M+ blowup
+    const mult = Math.min(16.0, rawMult);
     const totalPts = basePts * mult;
 
     let label = '';
@@ -5091,7 +5869,7 @@
     let scale = 1.0;
 
     if (waxRes.specialHit === 'mythic') {
-      label = '超新星神话蜡 · 8.0×!!';
+      label = '超新星神话蜡 · 5.5×!!';
       color = '#ffe585';
       scale = 1.48;
       flashAlpha = 0.36;
@@ -5103,7 +5881,7 @@
         pendingChains.push({ delay: k * 0.08, x: cx + Math.cos(ca) * baseRadius * 0.5, y: cy + Math.sin(ca) * baseRadius * 0.5 });
       }
     } else if (waxRes.specialHit === 'prism') {
-      label = '虹彩秘蜡 · 5.0×!';
+      label = '虹彩秘蜡 · 3.8×!';
       color = '#ffb8ff';
       scale = 1.40;
       flashAlpha = 0.24;
@@ -5115,14 +5893,14 @@
         pendingChains.push({ delay: k * 0.085, x: cx + Math.cos(ca) * baseRadius * 0.52, y: cy + Math.sin(ca) * baseRadius * 0.52 });
       }
     } else if (waxRes.specialHit === 'crystal') {
-      label = '冰晶星蜡 · 2.6×';
+      label = '冰晶星蜡 · 2.2×';
       color = '#a8f4ff';
       scale = 1.26;
       shakeMag = 8;
       Platform.vibrate('medium');
       Sound.playFreeze();
     } else if (isChargeBurst) {
-      label = '深捏爆破 · 2.4×';
+      label = '深捏爆破 · 2.0×';
       color = '#f8e5ae';
       scale = 1.28;
       Sound.playChargeBurst();
@@ -5130,7 +5908,7 @@
       Platform.vibrate('heavy');
       if (battleMode) rivalSlowTimer = Math.max(rivalSlowTimer, 1.5);
     } else if (waxRes.specialHit === 'gold') {
-      label = '焦糖脆壳 · 3.5×';
+      label = '焦糖脆壳 · 2.8×';
       color = '#f8e5ae';
       scale = 1.36;
       flashAlpha = 0.25;
@@ -5138,7 +5916,7 @@
       shakeMag = 11;
       Platform.vibrate('heavy');
     } else if (waxRes.specialHit === 'sweet') {
-      label = '精准脆爆 · 1.8×';
+      label = '精准脆爆 · 1.6×';
       color = '#fff3c4';
       scale = 1.2;
       shakeMag = 7;
@@ -5190,7 +5968,7 @@
     if (!fromChain && recoatTimer <= 0) {
       if (isGold) spawnWaxShards(cx, cy, 18, true);
       if (waxRes.shatteredAll) {
-        const bonus = Math.round(6500 * getLayerMult());
+        const bonus = Math.round(3200 * getLayerMult());
         waxLayer++;
         recoatTimer = 0.6;
         recoatWave = 0;
@@ -5199,24 +5977,7 @@
         addScorePoints(bonus, cx, cy - 52, `第 ${waxLayer - 1} 层全碎`, '#f8e5ae', 1.28, false);
         shakeMag = Math.max(shakeMag, 10);
         Platform.vibrate('heavy');
-        if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
-      }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
-    } else if (battleMode) {
+        if (battleMode && !activeStage) {
           if (online.active) {
             sendWs({ type: 'attack', kind: 'shock', duration: 1.5 });
             showIsland(`第 ${waxLayer} 层 · ${getLayerName()} · 已震击对手减速`, 1600);
@@ -5286,42 +6047,25 @@
     if (state !== 'playing') return;
     state = 'greed';
     releaseAllInputs();
-    pendingGreedSafeBonus = Math.max(GREED_SAFE_MIN, Math.round(score * GREED_SAFE_RATIO));
-    wagerStake = Math.max(WAGER_MIN_STAKE, Math.min(score, Math.round(score * WAGER_STAKE_RATIO)));
-    wagerWinProfit = Math.round(wagerStake * 1.5);
-    greedSub.textContent = battleMode
+    pendingGreedSafeBonus = Math.min(GREED_SAFE_MAX, Math.max(GREED_SAFE_MIN, Math.round(score * GREED_SAFE_RATIO)));
+    wagerStake = Math.min(WAGER_MAX_STAKE, Math.max(WAGER_MIN_STAKE, Math.min(score, Math.round(score * WAGER_STAKE_RATIO))));
+    wagerWinProfit = Math.round(wagerStake * 1.2); // Total return 2.2× stake
+    greedSub.textContent = battleMode && !activeStage
       ? (online.active
         ? `实时 ${fmtCompact(score)} vs ${fmtCompact(rivalScore)} · 线上计时继续中`
-        : `我方 ${fmtCompact(score)} vs 对手 ${fmtCompact(rivalScore)} · 防误触解锁后选择`)
-      : `当前 ${fmtCompact(score)} 分 · 防误触解锁后选择策略`;
-    greedSafeTitle.textContent = `稳健落袋 · 立刻 +25%（+${fmtCompact(pendingGreedSafeBonus)}）`;
-    const riskTitle = document.getElementById('greed-risk-title');
-    if (riskTitle) riskTitle.textContent = `豪赌翻倍 · 押注 ${fmtCompact(wagerStake)} 赢 +${fmtCompact(wagerWinProfit)}`;
-    if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
-      }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
-    } else if (battleMode) {
-      greedIceTitle.textContent = online.active ? '冰封压制 · 冻结真人对手 3.5 秒' : '冰封压制 · 冻结对手 4 秒';
+        : `我方 ${fmtCompact(score)} vs 对手 ${fmtCompact(rivalScore)} · 三选一各有利弊`)
+      : `当前 ${fmtCompact(score)} 分 · 三条战术路线防误触后选择`;
+    greedSafeTitle.textContent = `稳健锁分 · +${fmtCompact(pendingGreedSafeBonus)} + 4s 护盾`;
+    if (greedRiskTitle) greedRiskTitle.textContent = `极限对赌 · 押 ${fmtCompact(wagerStake)} 赢 +${fmtCompact(wagerWinProfit)}`;
+    if (greedRiskDesc) greedRiskDesc.textContent = `不加时！${WAGER_DURATION}s连碎${WAGER_TARGET_HITS}次且不断连，刷2颗烫蜡并锁无敌`;
+    if (battleMode && !activeStage) {
+      greedIceTitle.textContent = online.active ? `冰封压制 · 冻结对手 ${ICE_ONLINE_FREEZE_SEC}s` : `冰封压制 · 冻结对手 ${ICE_FREEZE_SEC}s`;
       greedIceDesc.textContent = online.active
-        ? '对手得分减半 3.5 秒并亮出寒霜！同时亮起 4 颗晶斑'
-        : '零扣分风险！对手停涨 4 秒 + 场上亮起 4 颗脆裂晶斑';
+        ? `对手得分减半 ${ICE_ONLINE_FREEZE_SEC}s + 1虹彩(3.8×) + 3冰晶 +6连击`
+        : `对手停涨 ${ICE_FREEZE_SEC}s + 1虹彩(3.8×) + 3冰晶 +6连击`;
     } else {
-      greedIceTitle.textContent = '晶斑狂潮 · 立刻亮起 4 颗晶斑';
-      greedIceDesc.textContent = '零扣分风险！清掉烫蜡并连爆 4 颗 1.8× 脆裂晶斑';
+      greedIceTitle.textContent = `虹彩爆发 · 加时 +${ICE_SOLO_BONUS_TIME}s`;
+      greedIceDesc.textContent = `清烫蜡 + 加时 ${ICE_SOLO_BONUS_TIME}s + 1虹彩(3.8×) + 3冰晶 +6连击`;
     }
     activeModalKind = 'greed';
     modalLockTotal = online.active ? 0.45 : (GREED_LOCK_MS / 1000);
@@ -5356,11 +6100,11 @@
   }
 
   function getTitleForScore(s) {
-    if (s >= 580000) return { title: '星云造物主 · 封神手感', taunt: `单局狂轰 ${fmtNum(s)} 分，手稳得像磁悬浮` };
-    if (s >= 420000) return { title: '琉璃操控师 · 丝滑巅峰', taunt: `我连爆带赌轰出 ${fmtNum(s)} 分，你敢来破我的线吗` };
-    if (s >= 300000) return { title: '解压大师 · 拇指起飞', taunt: `手感拉满 ${fmtNum(s)} 分，超过我算你赢` };
-    if (s >= 200000) return { title: '捏捏熟手 · 渐入佳境', taunt: `刚刚热身 ${fmtNum(s)} 分，感觉还能再冲 40 万` };
-    if (s >= 100000) return { title: '软糯体验官 · 刚好解压', taunt: `轻轻一捏 ${fmtNum(s)} 分，你手速比我快吗` };
+    if (s >= 680000) return { title: '星云造物主 · 封神手感', taunt: `单局狂轰 ${fmtNum(s)} 分，手稳得像磁悬浮` };
+    if (s >= 500000) return { title: '琉璃操控师 · 丝滑巅峰', taunt: `我连爆带赌轰出 ${fmtNum(s)} 分，你敢来破我的线吗` };
+    if (s >= 360000) return { title: '解压大师 · 拇指起飞', taunt: `手感拉满 ${fmtNum(s)} 分，超过我算你赢` };
+    if (s >= 240000) return { title: '捏捏熟手 · 渐入佳境', taunt: `刚刚热身 ${fmtNum(s)} 分，感觉还能再冲 50 万` };
+    if (s >= 120000) return { title: '软糯体验官 · 刚好解压', taunt: `轻轻一捏 ${fmtNum(s)} 分，你手速比我快吗` };
     return { title: '佛系揉云人 · 慢即是稳', taunt: `我佛系捏出 ${fmtNum(s)} 分，等你来刷个高分教我` };
   }
 
@@ -5418,22 +6162,10 @@
   function buildShareCopy(releasePct) {
     const gap = Math.max(0, save.bestScore - score);
     if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
+      if (score >= activeStage.target) {
+        return `我在「星云捏捏」通关第 ${activeStage.id} 关（${fmtNum(score)} 分）！你也来挑战？`;
       }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
+      return `我在「星云捏捏」第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关，谁手比我稳？`;
     } else if (battleMode) {
       if (score >= rivalScore) {
         return `我在「星云捏捏」1v1 轰出 ${fmtNum(score)} 分，领先对手「${rivalName}」+${fmtNum(score - rivalScore)} 分！不服来抖音小站和我对打。`;
@@ -5574,6 +6306,26 @@
       Sound.playChime('safe');
     }
 
+    // Show ELO rank delta after authenticated 2-player online match
+    if (posterEloDelta) {
+      const rDeltas = online.active && online.finalResult && online.finalResult.ratingDeltas;
+      const myDelta = rDeltas && rDeltas[online.selfId];
+      if (myDelta) {
+        const sign = myDelta.delta >= 0 ? `+${myDelta.delta}` : `${myDelta.delta}`;
+        posterEloDelta.textContent = `段位分 ${sign} · ${myDelta.rankName} ${myDelta.newRating}`;
+        posterEloDelta.classList.toggle('neg', myDelta.delta < 0);
+        posterEloDelta.classList.add('show');
+        if (auth.user) {
+          auth.user.rating = myDelta.newRating;
+          auth.user.rankName = myDelta.rankName;
+          renderAuthUI();
+        }
+      } else {
+        posterEloDelta.classList.remove('show', 'neg');
+      }
+    }
+    if (auth.token) syncCloudSave(true);
+
     posterAchRow.innerHTML = '';
     const badges = [
       ...roundNewSpecimens.map(nm => `新材质 · ${nm}`),
@@ -5627,7 +6379,7 @@
       return;
     }
     if (paused || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
-    if (pvpModal.classList.contains('show')) return;
+    if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
     const x = e.clientX;
@@ -5781,7 +6533,7 @@
       return;
     }
     if (paused || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
-    if (pvpModal.classList.contains('show')) return;
+    if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
     if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0 && e.button !== 2) return;
@@ -6034,6 +6786,10 @@
       e.preventDefault();
       if (copyModal.classList.contains('show')) {
         copyModal.classList.remove('show');
+      } else if (userModal.classList.contains('show')) {
+        userModal.classList.remove('show');
+      } else if (pvpModal.classList.contains('show')) {
+        pvpModal.classList.remove('show');
       } else if (screenshotMode && state === 'settled') {
         screenshotMode = false;
         settlement.classList.remove('screenshot-mode');
@@ -6270,6 +7026,155 @@
     leaveOnlineRoom(false);
   });
 
+  if (btnPvpRefresh) {
+    btnPvpRefresh.addEventListener('click', () => {
+      refreshLobbyAndLeaderboard();
+      Platform.vibrate('light');
+    });
+  }
+
+  // User Center & Auth Event Listeners
+  userPill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state !== 'idle' && state !== 'settled') return;
+    openUserModal('account');
+  });
+
+  btnUserClose.addEventListener('click', () => userModal.classList.remove('show'));
+
+  userModal.querySelectorAll('.hub-tab').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const target = tabBtn.dataset.userTab;
+      userModal.querySelectorAll('.hub-tab').forEach(b => b.classList.toggle('active', b === tabBtn));
+      userModal.querySelectorAll('.hub-pane').forEach(p => p.classList.toggle('active', p.id === `user-pane-${target}`));
+      if (target === 'board') refreshLobbyAndLeaderboard();
+      else if (target === 'matches') refreshMe();
+    });
+  });
+
+  lbTabRating.addEventListener('click', () => {
+    auth.lbMode = 'rating';
+    lbTabRating.classList.add('active');
+    lbTabScore.classList.remove('active');
+    renderLeaderboardUI();
+  });
+
+  lbTabScore.addEventListener('click', () => {
+    auth.lbMode = 'score';
+    lbTabScore.classList.add('active');
+    lbTabRating.classList.remove('active');
+    renderLeaderboardUI();
+  });
+
+  btnAuthGuest.addEventListener('click', async () => {
+    if (auth.busy) return;
+    auth.busy = true;
+    setUserMsg('正在生成游客账号…');
+    try {
+      const nick = sanitizeNick(authNickname.value || pvpNameInput.value || save.pvpName);
+      const data = await apiRequest('/guest', {
+        method: 'POST',
+        body: { nickname: nick, avatar: save.activeSpecimenId || 'moon_glass' },
+      });
+      setAuthToken(data.token, data.user);
+      setUserMsg('游客登录成功！可随时在下方升级为正式账号');
+      await syncCloudSave(true);
+    } catch (err) {
+      setUserMsg(err.message || '游客登录失败', true);
+    } finally {
+      auth.busy = false;
+    }
+  });
+
+  btnAuthLogin.addEventListener('click', async () => {
+    if (auth.busy) return;
+    const username = authUsername.value.trim();
+    const password = authPassword.value;
+    if (!username || !password) { setUserMsg('请输入账号和密码', true); return; }
+    auth.busy = true;
+    setUserMsg('正在登录…');
+    try {
+      const data = await apiRequest('/login', {
+        method: 'POST',
+        body: { username, password },
+      });
+      setAuthToken(data.token, data.user);
+      authPassword.value = '';
+      setUserMsg('登录成功，段位与存档已载入');
+      await refreshMe();
+    } catch (err) {
+      setUserMsg(err.message || '登录失败', true);
+    } finally {
+      auth.busy = false;
+    }
+  });
+
+  btnAuthRegister.addEventListener('click', async () => {
+    if (auth.busy) return;
+    const username = authUsername.value.trim();
+    const password = authPassword.value;
+    const nickname = authNickname.value.trim() || username;
+    if (!username || !password) { setUserMsg('请输入账号和密码', true); return; }
+    auth.busy = true;
+    setUserMsg('正在注册…');
+    try {
+      const data = await apiRequest('/register', {
+        method: 'POST',
+        body: { username, password, nickname, avatar: save.activeSpecimenId || 'moon_glass' },
+      });
+      setAuthToken(data.token, data.user);
+      authPassword.value = '';
+      setUserMsg('注册成功！已自动登录并准备同步存档');
+      await syncCloudSave(true);
+    } catch (err) {
+      setUserMsg(err.message || '注册失败', true);
+    } finally {
+      auth.busy = false;
+    }
+  });
+
+  btnProfSave.addEventListener('click', async () => {
+    if (auth.busy || !auth.token) return;
+    const body = {
+      nickname: profNickInput.value.trim(),
+      avatar: save.activeSpecimenId || 'moon_glass',
+    };
+    const uName = upgradeUsername.value.trim();
+    const uPwd = upgradePassword.value;
+    if (auth.user && auth.user.isGuest && (uName || uPwd)) {
+      body.username = uName;
+      body.password = uPwd;
+    }
+    auth.busy = true;
+    setUserMsg('正在保存…');
+    try {
+      const data = await apiRequest('/profile', { method: 'POST', body });
+      auth.user = data.user;
+      save.pvpName = data.user.nickname;
+      persistSave();
+      upgradeUsername.value = '';
+      upgradePassword.value = '';
+      renderAuthUI();
+      setUserMsg(body.username ? '已升级为正式账号并保存资料！' : '资料已保存并同步皮肤头像');
+    } catch (err) {
+      setUserMsg(err.message || '保存失败', true);
+    } finally {
+      auth.busy = false;
+    }
+  });
+
+  btnSyncCloud.addEventListener('click', () => {
+    if (!auth.token) return;
+    syncCloudSave(false);
+  });
+
+  btnAuthLogout.addEventListener('click', () => {
+    setAuthToken('', null);
+    auth.matches = [];
+    renderMatchesUI();
+    setUserMsg('已退出登录');
+  });
+
   btnExitRoom.addEventListener('click', () => {
     settlement.classList.remove('show');
     leaveOnlineRoom(false);
@@ -6281,10 +7186,12 @@
     greedModal.classList.remove('show');
     state = 'playing';
     clearHotWax();
-    addScorePoints(pendingGreedSafeBonus, cx, cy - 30, '稳健 +25%', '#b8f2ff', 1.24, false);
+    greedShieldTimer = 4.0;
+    assignSpecialCells('gold', 3);
+    addScorePoints(pendingGreedSafeBonus, cx, cy - 30, '稳健锁分 + 黄金护盾', '#f8e5ae', 1.24, false);
     Sound.playChime('safe');
     Platform.vibrate('medium');
-    showIsland(`稳健落袋 +${fmtNum(pendingGreedSafeBonus)} · 烫蜡已清除`, 1800);
+    showIsland(`稳健 +${fmtNum(pendingGreedSafeBonus)} · 4s 黄金护盾 + 3颗金壳`, 2100);
     updateHUD();
   });
 
@@ -6301,11 +7208,14 @@
     riskTimeLeft = WAGER_DURATION;
     wagerHits = 0;
     riskPot = wagerStake;
+    invincibleTimer = 0;
+    invincibleGlow.classList.remove('active', 'warn');
     comboTimer = Math.max(comboTimer, COMBO_TIMEOUT);
+    assignSpecialCells('hot', 2);
     hotSpawnTimer = Math.min(hotSpawnTimer, 2.2);
     Sound.playChime('risk');
-    Platform.vibrate('combo');
-    showIsland(`押注 ${fmtCompact(wagerStake)} · 加时 4 秒，连碎 10 次赢 +${fmtCompact(wagerWinProfit)}`, 2400);
+    Platform.vibrate('heavy');
+    showIsland(`押注 ${fmtCompact(wagerStake)} · 无加时！${WAGER_DURATION}s连碎${WAGER_TARGET_HITS}次赢 +${fmtCompact(wagerWinProfit)}`, 2500);
     updateHUD();
   });
 
@@ -6315,36 +7225,25 @@
     greedModal.classList.remove('show');
     state = 'playing';
     clearHotWax();
-    assignSweetSpots(4);
+    assignSpecialCells('prism', 1);
+    assignSpecialCells('crystal', 3);
+    combo += 6;
+    if (combo > maxCombo) maxCombo = combo;
+    comboTimer = Math.max(comboTimer, COMBO_TIMEOUT);
+    if (combo >= FEVER_THRESHOLD) fever = true;
     Sound.playFreeze();
     Platform.vibrate('combo');
-    if (activeStage) {
-      const cleared = score >= activeStage.target;
-      battleBanner.className = cleared ? 'win' : 'lose';
-      if (cleared) {
-        if (activeStage.id > (save.stageCleared || 0)) save.stageCleared = activeStage.id;
-        if (activeStage.id === 6 && !save.unlockedSpecimens.includes('royal_velvet')) {
-          save.unlockedSpecimens.push('royal_velvet');
-          roundNewSpecimens.push('皇家鎏金黑绒');
-        }
-        persistSave();
-        battleBanner.textContent = `第 ${activeStage.id} 关通关！超目标 +${fmtNum(score - activeStage.target)}`;
-      } else {
-        battleBanner.textContent = `第 ${activeStage.id} 关差 ${fmtNum(activeStage.target - score)} 分通关`;
-      }
-      const sp = btnReplay.querySelector('span');
-      if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
-    } else if (battleMode) {
+    if (battleMode && !activeStage) {
       if (online.active) {
-        sendWs({ type: 'attack', kind: 'freeze', duration: 3.5 });
-        showIsland('已冰封真人对手 3.5 秒 · 场上亮起 4 颗晶斑', 2200);
+        sendWs({ type: 'attack', kind: 'freeze', duration: ICE_ONLINE_FREEZE_SEC });
+        showIsland(`已冰封对手 ${ICE_ONLINE_FREEZE_SEC}s · 1虹彩+3冰晶 +6连击`, 2200);
       } else {
         rivalFreezeTimer = Math.max(rivalFreezeTimer, ICE_FREEZE_SEC);
-        showIsland('已冰封对手 4 秒 · 场上亮起 4 颗晶斑', 2200);
+        showIsland(`已冰封对手 ${ICE_FREEZE_SEC}s · 1虹彩+3冰晶 +6连击`, 2200);
       }
     } else {
-      showIsland('晶斑狂潮开启 · 场上亮起 4 颗 1.8× 晶斑', 2200);
+      timeLeft += ICE_SOLO_BONUS_TIME;
+      showIsland(`虹彩爆发 +${ICE_SOLO_BONUS_TIME}s · 1虹彩+3冰晶 +6连击`, 2200);
     }
     updateHUD();
   });
@@ -6678,10 +7577,13 @@
       }
     }
 
-    // Update Scorch Burn Debuff + Invincible Lead-in / Active / Exit Warning / Grace Shield
+    // Update Scorch Burn Debuff + Invincible Lead-in / Active / Exit Warning / Grace / Golden Shield
     if (scorchTimer > 0) {
       scorchTimer = Math.max(0, scorchTimer - dt);
       if (scorchTimer <= 0) scorchVignette.classList.remove('show');
+    }
+    if (greedShieldTimer > 0) {
+      greedShieldTimer = Math.max(0, greedShieldTimer - dt);
     }
     if (invincibleCooldown > 0) invincibleCooldown = Math.max(0, invincibleCooldown - dt);
     if (invincibleTimer > 0) {
@@ -6713,6 +7615,16 @@
         invincibleBar.classList.add('grace');
         showIsland('余盾护体 1.0s · 请立刻避开烫蜡', 1200);
       }
+    } else if (greedShieldTimer > 0) {
+      invincibleGlow.classList.add('grace');
+      invincibleBar.classList.add('show', 'grace');
+      invincibleBar.classList.remove('warn');
+      invincibleFill.style.transform = `scaleX(${(greedShieldTimer / 4.0).toFixed(3)})`;
+      invincibleText.textContent = `黄金护盾 ${greedShieldTimer.toFixed(1)}s · 免疫烫蜡`;
+      if (greedShieldTimer <= 0.02) {
+        invincibleGlow.classList.remove('grace');
+        invincibleBar.classList.remove('show', 'grace');
+      }
     } else if (invincibleGraceTimer > 0) {
       invincibleGraceTimer = Math.max(0, invincibleGraceTimer - dt);
       invincibleBar.classList.add('show', 'grace');
@@ -6722,7 +7634,7 @@
         invincibleGlow.classList.remove('grace');
         invincibleBar.classList.remove('show', 'grace');
       }
-    } else if (state === 'playing' && invincibleCooldown <= 0 && combo >= INVINCIBLE_WARN_COMBO && combo < INVINCIBLE_THRESHOLD) {
+    } else if (!riskActive && state === 'playing' && invincibleCooldown <= 0 && combo >= INVINCIBLE_WARN_COMBO && combo < INVINCIBLE_THRESHOLD) {
       invincibleBar.classList.add('show');
       invincibleBar.classList.remove('warn', 'grace');
       invincibleFill.style.transform = `scaleX(${((combo - INVINCIBLE_WARN_COMBO + 1) / (INVINCIBLE_THRESHOLD - INVINCIBLE_WARN_COMBO + 1)).toFixed(3)})`;
@@ -6797,7 +7709,7 @@
           Sound.playSizzle();
           Platform.vibrate('heavy');
           spawnFloat(cx, cy - 32, '超时未达成', '#ff9b8e', 1.2, `押注扣除 -${lost}`);
-          showIsland(`对赌失败 · 未在 6 秒内连碎 10 次，扣除 ${lost} 分`, 2200);
+          showIsland(`对赌失败 · 未在 ${WAGER_DURATION}s 内连碎 ${WAGER_TARGET_HITS} 次，扣除 ${lost} 分`, 2200);
         }
       }
 
@@ -7594,6 +8506,7 @@
   applyThemeAccent(activeSpecimen);
   resetRound();
   syncDeviceHints();
+  initAuthSilent();
   const autoRoomParam = urlParams.get('room');
   if (autoRoomParam) {
     setTimeout(() => openPvpModal(autoRoomParam), 120);

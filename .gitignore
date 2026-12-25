@@ -10,3 +10,7 @@ blender-assets/atlas-b64.txt
 __pycache__/
 *.pyc
 ecs-deploy/dist/
+ecs-deploy/nebula-ecs-release.tar.gz
+*.db
+*.db-wal
+*.db-shm
