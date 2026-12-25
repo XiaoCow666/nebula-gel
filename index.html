@@ -3926,6 +3926,10 @@
     waitingResultUntil: 0,
     lastSyncAt: 0,
     lastSyncedScore: -1,
+    lastSyncedCombo: -1,
+    lastSyncedFever: null,
+    pingSentAt: 0,
+    rttMs: 0,
     ws: null,
     pingTimer: null,
   };
@@ -3937,6 +3941,9 @@
   function resolveWsBase() {
     const custom = urlParams.get('ws');
     if (custom) return custom.replace(/\/+$/, '');
+    const host = location.hostname || '';
+    // Static GitHub Pages has no /ws endpoint; fall back to cloud WS unless ?ws= is passed
+    if (host.endsWith('.github.io')) return CLOUD_WS_FALLBACK;
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${proto}//${location.host}/ws`;
@@ -3947,13 +3954,16 @@
   function updateOnlineBadge() {
     const host = location.hostname || '';
     const isLan = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost$)/.test(host);
+    const rttTag = online.rttMs > 0 ? ` · 延迟 ${online.rttMs}ms` : '';
     pvpNetBadge.classList.remove('err');
     if (online.phase === 'connecting' || online.phase === 'matching') {
       pvpNetBadge.textContent = '正在连接实时对战服务器…';
+    } else if (urlParams.get('ws')) {
+      pvpNetBadge.textContent = `自定义国内节点直连${rttTag}`;
     } else if (isLan) {
-      pvpNetBadge.textContent = '局域网直连模式 · 同 Wi-Fi 超低延迟';
+      pvpNetBadge.textContent = `局域网直连 · 同 Wi-Fi 超低延迟${rttTag}`;
     } else if (location.protocol === 'https:') {
-      pvpNetBadge.textContent = '云端实时对战 · 跨网/4G/5G 全球直连';
+      pvpNetBadge.textContent = `云端实时对战 · 跨网/4G/5G${rttTag}`;
     } else {
       pvpNetBadge.textContent = '离线页将自动连接云端对战房';
     }
@@ -4066,6 +4076,8 @@
     online.finalResult = null;
     online.lastSyncAt = 0;
     online.lastSyncedScore = -1;
+    online.lastSyncedCombo = -1;
+    online.lastSyncedFever = null;
 
     if (Array.isArray(msg.players)) {
       const rv = msg.players.find(p => p.id !== online.selfId);
@@ -4113,7 +4125,14 @@
   }
 
   function handleOnlineMessage(raw) {
-    if (raw === 'pong') return;
+    if (raw === 'pong') {
+      if (online.pingSentAt > 0) {
+        online.rttMs = Math.max(1, Math.round(performance.now() - online.pingSentAt));
+        online.pingSentAt = 0;
+        updateOnlineBadge();
+      }
+      return;
+    }
     let msg;
     try { msg = JSON.parse(raw); } catch (_) { return; }
     if (!msg || typeof msg !== 'object') return;
@@ -4279,8 +4298,13 @@
     online.ws = ws;
     ws.onopen = () => {
       updateOnlineBadge();
+      online.pingSentAt = performance.now();
+      sendWs('ping');
       if (online.pingTimer) clearInterval(online.pingTimer);
-      online.pingTimer = setInterval(() => sendWs('ping'), 15000);
+      online.pingTimer = setInterval(() => {
+        online.pingSentAt = performance.now();
+        sendWs('ping');
+      }, 15000);
     };
     ws.onmessage = (ev) => handleOnlineMessage(String(ev.data || ''));
     ws.onerror = () => {
@@ -6525,11 +6549,17 @@
         if (frozenOn) {
           frostPill.textContent = `被对手冰封 ${online.selfFreezeTimer.toFixed(1)}s · 得分 0.5×`;
         }
+        // Dirty-only 150ms delta sync (~45% fewer WS frames; smooth client lerp keeps rail silky!)
         const nowMs = performance.now();
-        if (nowMs - online.lastSyncAt >= 100 || Math.abs(score - online.lastSyncedScore) >= 4000) {
+        const rScore = Math.round(score);
+        const dirty = rScore !== online.lastSyncedScore || combo !== online.lastSyncedCombo || fever !== online.lastSyncedFever;
+        const spike = Math.abs(rScore - online.lastSyncedScore) >= 6000;
+        if ((nowMs - online.lastSyncAt >= 150 && dirty) || spike) {
           online.lastSyncAt = nowMs;
-          online.lastSyncedScore = score;
-          sendWs({ type: 'sync', score: Math.round(score), combo, fever, waxLayer });
+          online.lastSyncedScore = rScore;
+          online.lastSyncedCombo = combo;
+          online.lastSyncedFever = fever;
+          sendWs({ type: 'sync', score: rScore, combo, fever, waxLayer });
         }
       } else if (state === 'playing') {
         if (rivalFreezeTimer > 0) rivalFreezeTimer = Math.max(0, rivalFreezeTimer - dt);

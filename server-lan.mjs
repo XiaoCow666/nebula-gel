@@ -1,8 +1,10 @@
-// Zero-dependency Local LAN HTTP + RFC 6455 WebSocket Server for 「星云捏捏」 1v1 PvP
+// High-Concurrency Zero-Dependency HTTP + RFC 6455 WebSocket Server for 「星云捏捏 · Nebula Gel」
+// Works for both same-Wi-Fi LAN and domestic China cloud deployment (Docker / ECS / CloudBase Run).
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -10,24 +12,64 @@ const INDEX_PATH = path.join(__dirname, 'index.html');
 const PORT = Number(process.env.PORT || 8765);
 const HOST = process.env.HOST || '0.0.0.0';
 
+// Match & Concurrency Limits
 const COUNTDOWN_MS = 3300;
 const ROUND_MS = 45000;
 const FINISH_GRACE_MS = 1200;
-const MAX_PAYLOAD = 65536;
+const MAX_PAYLOAD = 4096;
+const MAX_CONNECTIONS = Number(process.env.MAX_CONNECTIONS || 10000);
+const MAX_ROOMS = Number(process.env.MAX_ROOMS || 5000);
+const SYNC_MIN_INTERVAL_MS = 75;
+const ATTACK_MIN_COOLDOWN_MS = 1800;
+const RATE_MAX_MSGS_PER_SEC = 40;
+const BACKPRESSURE_HIGH_WATER = 65536; // Skip non-critical sync if socket buffer > 64KB
+const IDLE_SOCKET_TIMEOUT_MS = 40000;
+const WAITING_ROOM_TTL_MS = 5 * 60 * 1000;
+const REAPER_INTERVAL_MS = 15000;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
+// Pre-compressed RAM Static Cache (Zero disk I/O per request!)
+const staticCache = {
+  raw: Buffer.alloc(0),
+  gzip: Buffer.alloc(0),
+  br: Buffer.alloc(0),
+  etag: '""',
+  loadedAt: 0,
+};
+
+function reloadStaticCache() {
+  try {
+    const raw = fs.readFileSync(INDEX_PATH);
+    const gzip = zlib.gzipSync(raw, { level: 6 });
+    const br = zlib.brotliCompressSync(raw, {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+    });
+    const etag = `"${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16)}"`;
+    staticCache.raw = raw;
+    staticCache.gzip = gzip;
+    staticCache.br = br;
+    staticCache.etag = etag;
+    staticCache.loadedAt = Date.now();
+  } catch (err) {
+    console.error('[StaticCache] reload failed:', err.message);
+  }
+}
+
+reloadStaticCache();
+let watchDebounce = null;
+try {
+  fs.watch(INDEX_PATH, () => {
+    clearTimeout(watchDebounce);
+    watchDebounce = setTimeout(reloadStaticCache, 200);
+  });
+} catch (_) {}
+
 function sanitizeRoom(raw) {
-  return String(raw || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 8);
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 }
 
 function sanitizeName(raw) {
-  const s = String(raw || '')
-    .trim()
-    .replace(/[\r\n\t<>]/g, '')
-    .slice(0, 10);
+  const s = String(raw || '').trim().replace(/[\r\n\t<>]/g, '').slice(0, 10);
   return s || `玩家${Math.floor(100 + Math.random() * 900)}`;
 }
 
@@ -38,21 +80,29 @@ function genRoomCode() {
   return out;
 }
 
-// --- Minimal RFC 6455 WebSocket Wrapper ---
+// --- Runtime Metrics ---
+const startedAt = Date.now();
+let activeSockets = 0;
+let totalMessages = 0;
+let droppedBackpressure = 0;
+let droppedRateLimit = 0;
+const liveClients = new Set();
+
+// --- Minimal RFC 6455 WebSocket Wrapper with Rate Limit & Backpressure ---
 function encodeFrame(opcode, payloadBuf) {
   const len = payloadBuf.length;
   let header;
   if (len < 126) {
-    header = Buffer.alloc(2);
+    header = Buffer.allocUnsafe(2);
     header[0] = 0x80 | opcode;
     header[1] = len;
   } else if (len < 65536) {
-    header = Buffer.alloc(4);
+    header = Buffer.allocUnsafe(4);
     header[0] = 0x80 | opcode;
     header[1] = 126;
     header.writeUInt16BE(len, 2);
   } else {
-    header = Buffer.alloc(10);
+    header = Buffer.allocUnsafe(10);
     header[0] = 0x80 | opcode;
     header[1] = 127;
     header.writeBigUInt64BE(BigInt(len), 2);
@@ -65,18 +115,36 @@ function createWsClient(socket, onText, onClose) {
   let buffer = Buffer.alloc(0);
   let fragOpcode = 0;
   let fragChunks = [];
+  let msgWindowStart = Date.now();
+  let msgWindowCount = 0;
+  const meta = {
+    lastSeen: Date.now(),
+    lastSyncAt: 0,
+    lastAttackAt: 0,
+  };
 
-  function sendText(data) {
-    if (closed || socket.destroyed) return;
+  activeSockets++;
+
+  function sendText(data, droppable = false) {
+    if (closed || socket.destroyed) return false;
+    if (droppable && socket.writableLength > BACKPRESSURE_HIGH_WATER) {
+      droppedBackpressure++;
+      return false;
+    }
     const str = typeof data === 'string' ? data : JSON.stringify(data);
     try {
       socket.write(encodeFrame(0x1, Buffer.from(str, 'utf8')));
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   function close(code = 1000, reason = '') {
     if (closed) return;
     closed = true;
+    activeSockets = Math.max(0, activeSockets - 1);
+    liveClients.delete(handle);
     try {
       const reasonBuf = Buffer.from(reason, 'utf8');
       const payload = Buffer.alloc(2 + reasonBuf.length);
@@ -90,7 +158,13 @@ function createWsClient(socket, onText, onClose) {
 
   function handleData(chunk) {
     if (closed) return;
-    buffer = Buffer.concat([buffer, chunk]);
+    const now = Date.now();
+    meta.lastSeen = now;
+    if (buffer.length + chunk.length > MAX_PAYLOAD * 4) {
+      close(1009, 'Buffer overflow');
+      return;
+    }
+    buffer = buffer.length ? Buffer.concat([buffer, chunk]) : chunk;
     while (buffer.length >= 2) {
       const b0 = buffer[0];
       const b1 = buffer[1];
@@ -126,16 +200,13 @@ function createWsClient(socket, onText, onClose) {
 
       let payload;
       if (masked) {
-        payload = Buffer.alloc(payloadLen);
+        payload = Buffer.allocUnsafe(payloadLen);
         for (let i = 0; i < payloadLen; i++) payload[i] = raw[i] ^ mask[i & 3];
       } else {
         payload = raw;
       }
 
-      if (opcode === 0x8) {
-        close(1000);
-        return;
-      }
+      if (opcode === 0x8) { close(1000); return; }
       if (opcode === 0x9) {
         if (!closed && !socket.destroyed) {
           try { socket.write(encodeFrame(0xA, payload)); } catch (_) {}
@@ -144,8 +215,23 @@ function createWsClient(socket, onText, onClose) {
       }
       if (opcode === 0xA) continue;
 
+      // Per-socket flood rate limiter
+      if (now - msgWindowStart >= 1000) {
+        msgWindowStart = now;
+        msgWindowCount = 0;
+      }
+      msgWindowCount++;
+      if (msgWindowCount > RATE_MAX_MSGS_PER_SEC) {
+        droppedRateLimit++;
+        close(1008, 'Rate limit exceeded');
+        return;
+      }
+      totalMessages++;
+
       if (opcode === 0x0) {
         fragChunks.push(payload);
+        const totalFrag = fragChunks.reduce((acc, c) => acc + c.length, 0);
+        if (totalFrag > MAX_PAYLOAD) { close(1009, 'Fragment too large'); return; }
         if (fin && fragOpcode === 0x1) {
           const full = Buffer.concat(fragChunks).toString('utf8');
           fragChunks = [];
@@ -163,21 +249,22 @@ function createWsClient(socket, onText, onClose) {
     }
   }
 
-  socket.on('data', handleData);
-  socket.on('error', () => {
+  function finalizeClose() {
     if (!closed) {
       closed = true;
+      activeSockets = Math.max(0, activeSockets - 1);
+      liveClients.delete(handle);
       onClose();
     }
-  });
-  socket.on('close', () => {
-    if (!closed) {
-      closed = true;
-      onClose();
-    }
-  });
+  }
 
-  return { sendText, close, isClosed: () => closed };
+  socket.on('data', handleData);
+  socket.on('error', finalizeClose);
+  socket.on('close', finalizeClose);
+
+  const handle = { sendText, close, isClosed: () => closed, meta };
+  liveClients.add(handle);
+  return handle;
 }
 
 // --- Shared Room & Quick-Match State ---
@@ -187,17 +274,20 @@ const rooms = new Map(); // code -> room
 function getOrCreateRoom(code) {
   let room = rooms.get(code);
   if (!room) {
+    if (rooms.size >= MAX_ROOMS) return null;
     room = {
       code,
-      phase: 'waiting', // waiting | countdown | playing | finished
+      phase: 'waiting',
       round: 0,
       startAt: 0,
       endAt: 0,
+      updatedAt: Date.now(),
       finishTimer: null,
-      players: new Map(), // id -> { id, name, score, combo, fever, waxLayer, maxCombo, finished, ready, client }
+      players: new Map(),
     };
     rooms.set(code, room);
   }
+  room.updatedAt = Date.now();
   return room;
 }
 
@@ -214,10 +304,11 @@ function serializePlayers(room) {
   }));
 }
 
-function broadcast(room, payload, excludeId = null) {
+function broadcast(room, payload, excludeId = null, droppable = false) {
+  const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
   for (const p of room.players.values()) {
     if (excludeId && p.id === excludeId) continue;
-    p.client.sendText(payload);
+    p.client.sendText(serialized, droppable);
   }
 }
 
@@ -232,6 +323,7 @@ function finalizeRoom(room) {
   if (room.phase === 'finished') return;
   clearRoomTimer(room);
   room.phase = 'finished';
+  room.updatedAt = Date.now();
   const list = [...room.players.values()].map(p => ({
     id: p.id,
     name: p.name,
@@ -259,6 +351,7 @@ function startCountdown(room) {
   room.phase = 'countdown';
   room.startAt = now + COUNTDOWN_MS;
   room.endAt = room.startAt + ROUND_MS;
+  room.updatedAt = now;
   for (const p of room.players.values()) {
     p.score = 0;
     p.combo = 0;
@@ -280,29 +373,79 @@ function startCountdown(room) {
   room.finishTimer = setTimeout(() => finalizeRoom(room), COUNTDOWN_MS + ROUND_MS + FINISH_GRACE_MS);
 }
 
+// Periodic Reaper: evict stale sockets & abandoned waiting rooms (prevents memory leaks!)
+setInterval(() => {
+  const now = Date.now();
+  for (const client of [...liveClients]) {
+    if (now - client.meta.lastSeen > IDLE_SOCKET_TIMEOUT_MS) {
+      client.close(1001, 'Idle timeout');
+    }
+  }
+  for (const [code, room] of rooms.entries()) {
+    if (room.players.size === 0 || (room.phase === 'waiting' && now - room.updatedAt > WAITING_ROOM_TTL_MS)) {
+      clearRoomTimer(room);
+      rooms.delete(code);
+    }
+  }
+}, REAPER_INTERVAL_MS).unref();
+
 // --- HTTP Server ---
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (url.pathname === '/health') {
+    let activeMatches = 0;
+    for (const r of rooms.values()) {
+      if (r.phase === 'countdown' || r.phase === 'playing') activeMatches++;
+    }
+    const rssMB = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, service: 'nebula-gel-lan-pvp', rooms: rooms.size, queue: quickQueue.length }));
+    res.end(JSON.stringify({
+      ok: true,
+      service: 'nebula-gel-pvp-node',
+      activeSockets,
+      rooms: rooms.size,
+      activeMatches,
+      queue: quickQueue.length,
+      totalMessages,
+      droppedBackpressure,
+      droppedRateLimit,
+      rssMB,
+      uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
+    }));
     return;
   }
+
   if (url.pathname === '/' || url.pathname === '/index.html') {
-    fs.readFile(INDEX_PATH, (err, data) => {
-      if (err) {
-        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Failed to load index.html');
-        return;
-      }
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
+    if (req.headers['if-none-match'] === staticCache.etag) {
+      res.writeHead(304, {
+        ETag: staticCache.etag,
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        Vary: 'Accept-Encoding',
       });
-      res.end(data);
-    });
+      res.end();
+      return;
+    }
+    const ae = String(req.headers['accept-encoding'] || '');
+    let body = staticCache.raw;
+    const headers = {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      ETag: staticCache.etag,
+      Vary: 'Accept-Encoding',
+    };
+    if (ae.includes('br') && staticCache.br.length) {
+      body = staticCache.br;
+      headers['Content-Encoding'] = 'br';
+    } else if (ae.includes('gzip') && staticCache.gzip.length) {
+      body = staticCache.gzip;
+      headers['Content-Encoding'] = 'gzip';
+    }
+    headers['Content-Length'] = body.length;
+    res.writeHead(200, headers);
+    res.end(body);
     return;
   }
+
   if (url.pathname === '/favicon.ico') {
     res.writeHead(204);
     res.end();
@@ -313,6 +456,11 @@ const server = http.createServer((req, res) => {
 });
 
 server.on('upgrade', (req, socket) => {
+  if (activeSockets >= MAX_CONNECTIONS) {
+    socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+    socket.destroy();
+    return;
+  }
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (url.pathname !== '/ws') {
     socket.destroy();
@@ -345,12 +493,9 @@ server.on('upgrade', (req, socket) => {
     };
     client = createWsClient(
       socket,
-      (raw) => {
-        if (raw === 'ping') client.sendText('pong');
-      },
+      (raw) => { if (raw === 'ping') client.sendText('pong'); },
       removeFromQueue
     );
-    // Clean any stale closed entries
     for (let i = quickQueue.length - 1; i >= 0; i--) {
       if (quickQueue[i].client.isClosed()) quickQueue.splice(i, 1);
     }
@@ -358,8 +503,9 @@ server.on('upgrade', (req, socket) => {
       const peer = quickQueue.shift();
       let code = genRoomCode();
       while (rooms.has(code)) code = genRoomCode();
-      peer.client.sendText({ type: 'matched', room: code, serverNow: Date.now() });
-      client.sendText({ type: 'matched', room: code, serverNow: Date.now() });
+      const matched = JSON.stringify({ type: 'matched', room: code, serverNow: Date.now() });
+      peer.client.sendText(matched);
+      client.sendText(matched);
     } else {
       quickQueue.push({ id: playerId, name, client });
     }
@@ -368,6 +514,12 @@ server.on('upgrade', (req, socket) => {
 
   const roomCode = sanitizeRoom(url.searchParams.get('room')) || genRoomCode();
   const room = getOrCreateRoom(roomCode);
+  if (!room) {
+    const temp = createWsClient(socket, () => {}, () => {});
+    temp.sendText({ type: 'error', code: 'SERVER_BUSY', message: '当前房间已满，请稍后再试' });
+    setTimeout(() => temp.close(1013, 'Server busy'), 50);
+    return;
+  }
 
   if (room.players.size >= 2) {
     const temp = createWsClient(socket, () => {}, () => {});
@@ -399,8 +551,15 @@ server.on('upgrade', (req, socket) => {
       let msg;
       try { msg = JSON.parse(raw); } catch (_) { return; }
       if (!msg || typeof msg !== 'object') return;
+      const now = Date.now();
+      room.updatedAt = now;
 
       if (msg.type === 'sync') {
+        if (now - player.client.meta.lastSyncAt < SYNC_MIN_INTERVAL_MS) {
+          droppedRateLimit++;
+          return;
+        }
+        player.client.meta.lastSyncAt = now;
         player.score = Math.max(0, Math.min(9999999, Number(msg.score) || 0));
         player.combo = Math.max(0, Number(msg.combo) || 0);
         player.fever = !!msg.fever;
@@ -413,12 +572,17 @@ server.on('upgrade', (req, socket) => {
           combo: player.combo,
           fever: player.fever,
           waxLayer: player.waxLayer,
-          serverNow: Date.now(),
-        }, player.id);
+          serverNow: now,
+        }, player.id, true);
         return;
       }
 
       if (msg.type === 'attack') {
+        if (now - player.client.meta.lastAttackAt < ATTACK_MIN_COOLDOWN_MS) {
+          droppedRateLimit++;
+          return;
+        }
+        player.client.meta.lastAttackAt = now;
         const kind = msg.kind === 'freeze' ? 'freeze' : 'shock';
         const duration = Math.max(0.8, Math.min(4.5, Number(msg.duration) || 2.0));
         broadcast(room, {
@@ -426,7 +590,7 @@ server.on('upgrade', (req, socket) => {
           kind,
           duration,
           fromName: player.name,
-          serverNow: Date.now(),
+          serverNow: now,
         }, player.id);
         return;
       }
@@ -446,7 +610,7 @@ server.on('upgrade', (req, socket) => {
       if (msg.type === 'rematch') {
         player.ready = true;
         const readyIds = [...room.players.values()].filter(p => p.ready).map(p => p.id);
-        broadcast(room, { type: 'rematch_status', readyIds, serverNow: Date.now() });
+        broadcast(room, { type: 'rematch_status', readyIds, serverNow: now });
         if (room.players.size === 2 && readyIds.length === 2) {
           startCountdown(room);
         }
@@ -455,6 +619,7 @@ server.on('upgrade', (req, socket) => {
     () => {
       if (!room.players.has(playerId)) return;
       room.players.delete(playerId);
+      room.updatedAt = Date.now();
       broadcast(room, { type: 'rival_left', name: player.name, serverNow: Date.now() });
       if (room.players.size === 0) {
         clearRoomTimer(room);
@@ -485,5 +650,5 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[NebulaGel LAN PvP] Listening on http://${HOST}:${PORT} (HTTP + WebSocket /ws)`);
+  console.log(`[NebulaGel PvP] Listening on http://${HOST}:${PORT} (br=${staticCache.br.length}B, gzip=${staticCache.gzip.length}B, raw=${staticCache.raw.length}B)`);
 });

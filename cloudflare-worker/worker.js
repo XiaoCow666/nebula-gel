@@ -3,8 +3,12 @@ import { DurableObject } from "cloudflare:workers";
 const COUNTDOWN_MS = 3300;
 const ROUND_MS = 45000;
 const FINISH_GRACE_MS = 1200;
+const MAX_PAYLOAD = 4096;
+const SYNC_MIN_INTERVAL_MS = 75;
+const ATTACK_MIN_COOLDOWN_MS = 1800;
 
 let cachedHtml = null;
+let cachedEtag = null;
 
 function sanitizeRoom(raw) {
   return String(raw || "")
@@ -31,6 +35,9 @@ function genRoomCode() {
 export class PvpRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.memState = null; // In-RAM hot state (eliminates per-frame SQLite writes!)
+    this.memQueue = [];   // In-RAM quick-match queue (zero SQLite churn!)
+    this.rateMap = new Map(); // id -> { lastSyncAt, lastAttackAt }
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS kv (
@@ -51,49 +58,28 @@ export class PvpRoom extends DurableObject {
     return rows.length ? rows[0].v : null;
   }
 
-  async setSiteHtml(html) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO kv (k, v) VALUES ('site_html', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
-      html
-    );
-    return html.length;
-  }
-
   getState(defaultVal) {
+    if (this.memState) return this.memState;
     const rows = this.ctx.storage.sql
       .exec("SELECT v FROM kv WHERE k = 'state'")
       .toArray();
-    if (!rows.length) return defaultVal;
-    try {
-      return JSON.parse(rows[0].v);
-    } catch (_) {
-      return defaultVal;
+    if (!rows.length) {
+      this.memState = defaultVal;
+      return this.memState;
     }
+    try {
+      this.memState = JSON.parse(rows[0].v);
+    } catch (_) {
+      this.memState = defaultVal;
+    }
+    return this.memState;
   }
 
   saveState(state) {
+    this.memState = state;
     this.ctx.storage.sql.exec(
       "INSERT INTO kv (k, v) VALUES ('state', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
       JSON.stringify(state)
-    );
-  }
-
-  getQueue() {
-    const rows = this.ctx.storage.sql
-      .exec("SELECT v FROM kv WHERE k = 'queue'")
-      .toArray();
-    if (!rows.length) return [];
-    try {
-      return JSON.parse(rows[0].v);
-    } catch (_) {
-      return [];
-    }
-  }
-
-  saveQueue(q) {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO kv (k, v) VALUES ('queue', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
-      JSON.stringify(q)
     );
   }
 
@@ -215,12 +201,20 @@ export class PvpRoom extends DurableObject {
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ id, name, lobby: true });
 
+      // Rebuild/prune in-RAM queue from live hibernatable WebSockets (zero SQLite writes!)
       const sockets = this.activeSocketsById();
-      const q = this.getQueue().filter((entry) => entry.id !== id && sockets.has(entry.id));
+      this.memQueue = this.memQueue.filter((entry) => entry.id !== id && sockets.has(entry.id));
+      if (this.memQueue.length === 0) {
+        for (const [sid, sws] of sockets.entries()) {
+          if (sid !== id) {
+            const satt = sws.deserializeAttachment() || {};
+            if (satt.lobby) this.memQueue.push({ id: sid, name: satt.name || "玩家" });
+          }
+        }
+      }
 
-      if (q.length > 0) {
-        const peer = q.shift();
-        this.saveQueue(q);
+      if (this.memQueue.length > 0) {
+        const peer = this.memQueue.shift();
         const room = genRoomCode();
         const peerWs = sockets.get(peer.id);
         const payload = JSON.stringify({
@@ -232,8 +226,7 @@ export class PvpRoom extends DurableObject {
         this.safeSend(server, payload);
         console.log(JSON.stringify({ event: "quick_matched", room }));
       } else {
-        q.push({ id, name });
-        this.saveQueue(q);
+        this.memQueue.push({ id, name });
       }
 
       return new Response(null, { status: 101, webSocket: client });
@@ -252,9 +245,7 @@ export class PvpRoom extends DurableObject {
     state.room = roomCode;
 
     for (const pid of Object.keys(state.players)) {
-      if (!sockets.has(pid)) {
-        delete state.players[pid];
-      }
+      if (!sockets.has(pid)) delete state.players[pid];
     }
 
     if (Object.keys(state.players).length >= 2) {
@@ -295,8 +286,7 @@ export class PvpRoom extends DurableObject {
       endAt: state.endAt || undefined,
     });
 
-    const count = Object.keys(state.players).length;
-    if (count === 2 && (state.phase === "waiting" || state.phase === "finished")) {
+    if (Object.keys(state.players).length === 2 && (state.phase === "waiting" || state.phase === "finished")) {
       await this.startCountdown(state);
     }
 
@@ -305,6 +295,7 @@ export class PvpRoom extends DurableObject {
 
   async webSocketMessage(ws, message) {
     const raw = typeof message === "string" ? message : new TextDecoder().decode(message);
+    if (raw.length > MAX_PAYLOAD) return;
     if (raw === "ping") {
       this.safeSend(ws, "pong");
       return;
@@ -314,11 +305,7 @@ export class PvpRoom extends DurableObject {
     if (att.lobby || !att.id) return;
 
     let msg;
-    try {
-      msg = JSON.parse(raw);
-    } catch (_) {
-      return;
-    }
+    try { msg = JSON.parse(raw); } catch (_) { return; }
     if (!msg || typeof msg !== "object") return;
 
     const state = this.getState({
@@ -332,12 +319,21 @@ export class PvpRoom extends DurableObject {
     const player = state.players[att.id];
     if (!player) return;
 
+    const now = Date.now();
+    let rate = this.rateMap.get(att.id);
+    if (!rate) {
+      rate = { lastSyncAt: 0, lastAttackAt: 0 };
+      this.rateMap.set(att.id, rate);
+    }
+
+    // HOT PATH: ZERO SQLite writes during live score sync!
     if (msg.type === "sync") {
+      if (now - rate.lastSyncAt < SYNC_MIN_INTERVAL_MS) return;
+      rate.lastSyncAt = now;
       player.score = Math.max(0, Math.min(9999999, Number(msg.score) || 0));
       player.combo = Math.max(0, Number(msg.combo) || 0);
       player.fever = !!msg.fever;
       player.waxLayer = Math.max(1, Number(msg.waxLayer) || 1);
-      this.saveState(state);
       this.broadcast(
         {
           type: "rival",
@@ -347,7 +343,7 @@ export class PvpRoom extends DurableObject {
           combo: player.combo,
           fever: player.fever,
           waxLayer: player.waxLayer,
-          serverNow: Date.now(),
+          serverNow: now,
         },
         player.id
       );
@@ -355,6 +351,8 @@ export class PvpRoom extends DurableObject {
     }
 
     if (msg.type === "attack") {
+      if (now - rate.lastAttackAt < ATTACK_MIN_COOLDOWN_MS) return;
+      rate.lastAttackAt = now;
       const kind = msg.kind === "freeze" ? "freeze" : "shock";
       const duration = Math.max(0.8, Math.min(4.5, Number(msg.duration) || 2.0));
       this.broadcast(
@@ -363,7 +361,7 @@ export class PvpRoom extends DurableObject {
           kind,
           duration,
           fromName: player.name,
-          serverNow: Date.now(),
+          serverNow: now,
         },
         player.id
       );
@@ -395,7 +393,7 @@ export class PvpRoom extends DurableObject {
       this.broadcast({
         type: "rematch_status",
         readyIds,
-        serverNow: Date.now(),
+        serverNow: now,
       });
       if (players.length === 2 && readyIds.length === 2) {
         await this.startCountdown(state);
@@ -406,10 +404,10 @@ export class PvpRoom extends DurableObject {
   async handleDisconnect(ws) {
     const att = ws.deserializeAttachment() || {};
     if (!att.id) return;
+    this.rateMap.delete(att.id);
 
     if (att.lobby) {
-      const q = this.getQueue().filter((entry) => entry.id !== att.id);
-      this.saveQueue(q);
+      this.memQueue = this.memQueue.filter((entry) => entry.id !== att.id);
       return;
     }
 
@@ -418,13 +416,10 @@ export class PvpRoom extends DurableObject {
 
     const leftName = state.players[att.id].name || "对手";
     delete state.players[att.id];
-    const remaining = Object.keys(state.players).length;
-    if (remaining === 0) {
+    if (Object.keys(state.players).length === 0) {
       state.phase = "waiting";
       this.saveState(state);
-      try {
-        await this.ctx.storage.deleteAlarm();
-      } catch (_) {}
+      try { await this.ctx.storage.deleteAlarm(); } catch (_) {}
       return;
     }
 
@@ -439,13 +434,8 @@ export class PvpRoom extends DurableObject {
     }
   }
 
-  async webSocketClose(ws) {
-    await this.handleDisconnect(ws);
-  }
-
-  async webSocketError(ws) {
-    await this.handleDisconnect(ws);
-  }
+  async webSocketClose(ws) { await this.handleDisconnect(ws); }
+  async webSocketError(ws) { await this.handleDisconnect(ws); }
 
   async alarm() {
     const state = this.getState(null);
@@ -472,10 +462,11 @@ export default {
         return new Response("Expected WebSocket upgrade", { status: 426 });
       }
       const mode = url.searchParams.get("mode");
-      const key =
-        mode === "quick"
-          ? "lobby:quickmatch"
-          : `room:${sanitizeRoom(url.searchParams.get("room")) || genRoomCode()}`;
+      // Region-sharded in-memory quick-match lobby (scales horizontally per region!)
+      const region = String(url.searchParams.get("region") || "cn").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "cn";
+      const key = mode === "quick"
+        ? `lobby:quickmatch:${region}`
+        : `room:${sanitizeRoom(url.searchParams.get("room")) || genRoomCode()}`;
       const stub = env.PVP_ROOM.getByName(key);
       return stub.fetch(request);
     }
@@ -484,23 +475,33 @@ export default {
       if (!cachedHtml) {
         const site = env.PVP_ROOM.getByName("meta:site");
         cachedHtml = await site.getSiteHtml();
+        if (cachedHtml) {
+          cachedEtag = `"v5-${cachedHtml.length.toString(16)}"`;
+        }
       }
       if (!cachedHtml) {
         return new Response("Site HTML not seeded yet", { status: 503 });
+      }
+      if (request.headers.get("If-None-Match") === cachedEtag) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: cachedEtag,
+            "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+          },
+        });
       }
       return new Response(cachedHtml, {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-cache, must-revalidate",
+          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+          ETag: cachedEtag,
         },
       });
     }
 
-    if (url.pathname === "/favicon.ico") {
-      return new Response(null, { status: 204 });
-    }
-
+    if (url.pathname === "/favicon.ico") return new Response(null, { status: 204 });
     return new Response("Not Found", { status: 404 });
   },
 };
