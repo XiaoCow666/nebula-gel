@@ -2,8 +2,9 @@
 
 一款竖屏单文件 H5 封蜡解压小游戏，采用 **Blender 5.3 真实 3D PBR 烘焙材质** + **Voronoi 脆蜡破裂物理** + **预烘焙 PCM WebAudio ASMR 音效**，内置 **6 关闯关模式**、**动态手势新手教程**、**18 连击星辉无敌冲刺**、**手机性能自适应** 与 **Cloudflare Durable Objects 线上实时 1v1 对战**。
 
-> **在线直接开玩（支持跨网 / 4G / 5G 实时 1v1 对战）**：  
-> https://nebula-gel-pvp.daiyupeng5.workers.dev/
+> **国内直连在线开玩（阿里云河源 BGP，HTTPS + WSS，低延迟实时 1v1 对战）**：  
+> https://saucodesense.com/nebula/  
+> （静态备用 GitHub Pages：https://xiaocow666.github.io/nebula-gel/ · 海外 Cloudflare 节点：https://nebula-gel-pvp.daiyupeng5.workers.dev/）
 
 ![Blender 5.3 3D PBR Skins](./blender-assets/skins_preview_grid.png)
 

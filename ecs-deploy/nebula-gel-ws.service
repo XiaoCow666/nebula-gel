@@ -1,0 +1,21 @@
+[Unit]
+Description=Nebula Gel v5 High-Concurrency WebSocket 1v1 PvP Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/nebula-gel
+Environment=HOST=127.0.0.1
+Environment=PORT=18765
+Environment=MAX_CONNECTIONS=4000
+Environment=MAX_ROOMS=2000
+ExecStart=/root/miniconda/bin/python3 -u /opt/nebula-gel/ws_server.py
+Restart=always
+RestartSec=2
+# Strict cgroup isolation so other projects (codesense, zhishi, mysql, redis) are NEVER starved
+MemoryMax=128M
+CPUQuota=40%
+LimitNOFILE=16384
+
+[Install]
+WantedBy=multi-user.target
