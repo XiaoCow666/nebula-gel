@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+*.tok
+.env
+.env.*
+cloudflare-worker/game-html.js
+blender-assets/atlas-b64.txt
+__pycache__/
+*.pyc

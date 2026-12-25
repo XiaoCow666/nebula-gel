@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nebula-gel-pvp",
+  "main": "worker.js",
+  "compatibility_date": "2026-04-07",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PVP_ROOM",
+        "class_name": "PvpRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PvpRoom"]
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
