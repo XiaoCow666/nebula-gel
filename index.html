@@ -234,13 +234,13 @@
   .hud-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     pointer-events: auto;
   }
 
-  #sound-btn {
-    width: 40px;
-    height: 40px;
+  #sound-btn, #pause-btn {
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -249,10 +249,12 @@
     color: var(--text-primary);
     cursor: pointer;
     outline: none;
-    transition: transform 0.16s var(--spring), background 0.2s;
+    transition: transform 0.16s var(--spring), background 0.2s, opacity 0.2s;
   }
-  #sound-btn:active { transform: scale(0.92); }
-  #sound-btn svg { width: 18px; height: 18px; display: block; }
+  #sound-btn:active, #pause-btn:active { transform: scale(0.92); }
+  #sound-btn svg, #pause-btn svg { width: 17px; height: 17px; display: block; }
+  #pause-btn { display: none; }
+  #pause-btn.show { display: flex; }
 
   /* Combo & Fever strip below timer */
   #combo-wrap {
@@ -696,10 +698,11 @@
 
   /* Mode Hub Modal (Stages / Battle / Tutorial / 14 Blender 3D Skins / Perf) */
   #hub-card {
-    max-height: calc(100vh - 44px);
+    max-height: 100%;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
+    overscroll-behavior: contain;
     padding: 18px 16px;
   }
   .hub-tabs {
@@ -1014,10 +1017,11 @@
 
   /* Online PvP Lobby Modal */
   #pvp-modal .modal-card, #user-modal .modal-card {
-    max-height: calc(100vh - 40px);
+    max-height: 100%;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     touch-action: pan-y;
+    overscroll-behavior: contain;
     scrollbar-width: none;
   }
   #pvp-modal .modal-card::-webkit-scrollbar,
@@ -1418,11 +1422,8 @@
     justify-content: center;
   }
   #btn-exit-room {
-    display: none;
-    min-height: 40px;
-    font-size: 13px;
+    display: inline-flex;
   }
-  #btn-exit-room.show { display: inline-flex; }
   .choice-btn.btn-ice {
     background: linear-gradient(135deg, rgba(162, 232, 255, 0.26), rgba(92, 166, 255, 0.22));
     border: 1px solid rgba(184, 242, 255, 0.45);
@@ -1591,14 +1592,22 @@
     pointer-events: auto;
   }
   .pause-card {
-    padding: 20px 28px;
-    border-radius: 26px;
+    width: 100%;
+    max-width: 320px;
+    padding: 20px 18px 18px;
+    border-radius: 28px;
     text-align: center;
   }
   .pause-title {
-    font-size: 17px;
-    font-weight: 600;
-    margin-bottom: 12px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 2px 0 6px;
+  }
+  .btn-danger {
+    background: rgba(255, 104, 118, 0.14);
+    color: #ffb4bc;
+    border: 1px solid rgba(255, 134, 146, 0.34);
   }
 
   /* Subtle bottom gesture prompt on very first idle moment only */
@@ -1776,24 +1785,27 @@
   #poster-wrap {
     width: 100%;
     max-width: 368px;
-    max-height: 100%;
+    height: 100%;
+    max-height: min(760px, 100%);
     display: flex;
     flex-direction: column;
     gap: 10px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    padding: 2px 0;
-    scrollbar-width: none;
+    overflow: hidden;
+    padding: 2px 0 0;
   }
-  #poster-wrap::-webkit-scrollbar { display: none; }
 
   #poster-card {
     position: relative;
-    flex-shrink: 0;
+    flex: 1 1 auto;
+    min-height: 0;
     border-radius: 28px;
     padding: 15px 15px 14px;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     background:
       radial-gradient(120% 70% at 15% 0%, rgba(123, 227, 255, 0.16), transparent 60%),
       radial-gradient(90% 60% at 90% 100%, rgba(223, 181, 98, 0.11), transparent 60%),
@@ -1804,6 +1816,7 @@
       0 24px 56px rgba(0, 0, 0, 0.56);
     transition: transform 0.36s var(--spring);
   }
+  #poster-card::-webkit-scrollbar { display: none; }
   #poster-card.new-record {
     border-color: rgba(248, 229, 174, 0.48);
     box-shadow:
@@ -2003,23 +2016,45 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
+    padding-top: 2px;
     transition: opacity 0.24s, transform 0.24s;
   }
   #settlement.screenshot-mode #settlement-actions {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(10px);
+    display: none;
   }
   .action-row-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  .action-row-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 7px;
+  }
+  .action-row-3 .btn {
+    min-height: 42px;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    border-radius: 14px;
+    white-space: nowrap;
+  }
   #btn-replay {
-    min-height: 54px;
+    min-height: 52px;
     font-size: 17px;
     font-weight: 700;
+  }
+  @media (max-height: 720px) {
+    #poster-card {
+      padding: 12px 13px;
+      border-radius: 24px;
+    }
+    #poster-score { font-size: 38px; }
+    .poster-metrics { margin: 7px 0; }
+    .specimen-orb { width: 22px; height: 22px; }
+    #btn-replay { min-height: 46px; font-size: 16px; }
+    .action-row-3 .btn { min-height: 40px; font-size: 12px; }
   }
   #screenshot-exit-hint {
     position: absolute;
@@ -2160,7 +2195,7 @@
     #pc-keys-bar.hidden { opacity: 0; }
     #poster-wrap {
       max-width: 420px;
-      max-height: calc(100vh - 36px);
+      max-height: min(780px, calc(100% - 12px));
     }
     .btn:hover {
       filter: brightness(1.06);
@@ -2223,6 +2258,12 @@
           <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
           <line x1="23" y1="9" x2="17" y2="15"></line>
           <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button id="pause-btn" class="glass" type="button" aria-label="暂停或退出">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="9" y1="6" x2="9" y2="18"></line>
+          <line x1="15" y1="6" x2="15" y2="18"></line>
         </svg>
       </button>
     </div>
@@ -2307,11 +2348,17 @@
   <!-- Live 1v1 / Ghost Delta -->
   <div id="ghost-delta" class="glass num">1v1 准备就绪</div>
 
-  <!-- Background Pause Overlay -->
+  <!-- In-Game Pause / Restart / Exit Menu Sheet -->
   <div id="pause-pill">
-    <div class="pause-card glass">
-      <div class="pause-title">已暂停，切回继续</div>
-      <button id="btn-resume" class="btn btn-primary" style="min-width:140px" type="button"><span>继续游戏</span><span class="kbd-hint">Space</span></button>
+    <div class="pause-card modal-card">
+      <span class="pvp-net-badge" id="pause-mode-tag">单人冲榜</span>
+      <div class="pause-title" id="pause-title">游戏暂停</div>
+      <p class="sheet-sub" id="pause-sub" style="margin-bottom:14px">随时可继续、重开或退出本局</p>
+      <div class="choice-stack">
+        <button id="btn-resume" class="btn btn-primary" type="button"><span>继续游戏</span><span class="kbd-hint">Space</span></button>
+        <button id="btn-pause-restart" class="btn btn-glass" type="button">重新开始本局</button>
+        <button id="btn-pause-exit" class="btn btn-danger" type="button">退出本局 · 返回主界面</button>
+      </div>
     </div>
   </div>
 
@@ -2429,11 +2476,11 @@
 
       <div id="settlement-actions">
         <button id="btn-replay" class="btn btn-primary" type="button"><span>再来一局</span><span class="kbd-hint">R</span></button>
-        <div class="action-row-2">
-          <button id="btn-copy" class="btn btn-glass" type="button">复制挑衅文案</button>
+        <div class="action-row-3">
+          <button id="btn-copy" class="btn btn-glass" type="button">复制文案</button>
           <button id="btn-share" class="btn btn-glass" type="button">截图分享</button>
+          <button id="btn-exit-room" class="btn btn-glass" type="button">返回大厅</button>
         </div>
-        <button id="btn-exit-room" class="btn btn-ghost" type="button">退出线上房间</button>
       </div>
     </div>
   </div>
@@ -3519,7 +3566,13 @@
   const island = document.getElementById('island');
   const islandText = document.getElementById('island-text');
   const pausePill = document.getElementById('pause-pill');
+  const pauseBtn = document.getElementById('pause-btn');
+  const pauseModeTag = document.getElementById('pause-mode-tag');
+  const pauseTitle = document.getElementById('pause-title');
+  const pauseSub = document.getElementById('pause-sub');
   const btnResume = document.getElementById('btn-resume');
+  const btnPauseRestart = document.getElementById('btn-pause-restart');
+  const btnPauseExit = document.getElementById('btn-pause-exit');
 
   const greedModal = document.getElementById('greed-modal');
   const greedCard = document.getElementById('greed-card');
@@ -4202,6 +4255,7 @@
   let state = 'idle';
   gameStateReady = true;
   let paused = false;
+  let pauseMenuOpen = false;
   let simTime = 0;
   let timeLeft = ROUND_DURATION;
   let score = 0;
@@ -4890,6 +4944,7 @@
     countdownSub.textContent = `房间 ${online.room} · 双方同步开战，左侧实时看对手`;
     countdownOverlay.classList.add('show');
     syncOnlinePill();
+    syncPauseBtn();
     updateHUD();
   }
 
@@ -5407,7 +5462,65 @@
     // Handled progressively at settlement to avoid unlocking everything in round 1
   }
 
+  function syncPauseBtn() {
+    if (!pauseBtn) return;
+    const activePlay = (state === 'playing' || state === 'countdown' || state === 'waiting_result' || tutActive) && !settlement.classList.contains('show');
+    pauseBtn.classList.toggle('show', activePlay);
+  }
+
+  function openPauseMenu(customTitle = '') {
+    if (state === 'idle' || state === 'settled') return;
+    releaseAllInputs();
+    pauseMenuOpen = true;
+    if (!online.active) {
+      paused = true;
+      Sound.suspend();
+    }
+    if (online.active) {
+      pauseModeTag.textContent = online.room ? `线上 1v1 · 房号 ${online.room}` : '线上实时 1v1';
+      pauseTitle.textContent = customTitle || '线上对战菜单';
+      pauseSub.textContent = `当前 ${fmtCompact(score)} 分 · 线上对战计时不会暂停`;
+      btnPauseRestart.style.display = 'none';
+      btnPauseExit.textContent = '退出线上对战';
+    } else if (tutActive) {
+      pauseModeTag.textContent = '新手教程';
+      pauseTitle.textContent = customTitle || '教学暂停';
+      pauseSub.textContent = '随时可继续练习或退出教程';
+      btnPauseRestart.style.display = 'none';
+      btnPauseExit.textContent = '退出新手教程';
+    } else if (activeStage) {
+      pauseModeTag.textContent = `闯关 · 第 ${activeStage.id} 关`;
+      pauseTitle.textContent = customTitle || '游戏暂停';
+      pauseSub.textContent = `当前 ${fmtCompact(score)} / 目标 ${fmtCompact(activeStage.target)}`;
+      btnPauseRestart.style.display = 'flex';
+      btnPauseExit.textContent = '退出闯关 · 返回主界面';
+    } else if (battleMode) {
+      pauseModeTag.textContent = '人机 1v1';
+      pauseTitle.textContent = customTitle || '游戏暂停';
+      pauseSub.textContent = `我方 ${fmtCompact(score)} vs ${fmtCompact(rivalScore)}`;
+      btnPauseRestart.style.display = 'flex';
+      btnPauseExit.textContent = '退出本局 · 返回主界面';
+    } else {
+      pauseModeTag.textContent = '单人冲榜';
+      pauseTitle.textContent = customTitle || '游戏暂停';
+      pauseSub.textContent = `当前 ${fmtCompact(score)} 分 · 随时可重开或退出`;
+      btnPauseRestart.style.display = 'flex';
+      btnPauseExit.textContent = '退出本局 · 返回主界面';
+    }
+    pausePill.classList.add('show');
+    Platform.vibrate('light');
+  }
+
+  function closePauseMenu() {
+    pauseMenuOpen = false;
+    paused = false;
+    pausePill.classList.remove('show');
+    Sound.resume();
+    lastTs = performance.now();
+  }
+
   function updateHUD() {
+    syncPauseBtn();
     const timerStr = Math.max(0, timeLeft).toFixed(1);
     if (timerStr !== hudCache.timerStr) {
       hudCache.timerStr = timerStr;
@@ -5534,6 +5647,7 @@
   function resetRound() {
     state = 'idle';
     paused = false;
+    pauseMenuOpen = false;
     if (!activeStage && !tutActive) ROUND_DURATION = BASE_ROUND_DURATION;
     timeLeft = ROUND_DURATION;
     score = 0;
@@ -5657,6 +5771,7 @@
     firstHint.classList.remove('hidden');
 
     scoreEl.textContent = '0';
+    syncPauseBtn();
     updateHUD();
   }
 
@@ -5705,6 +5820,7 @@
       firstHint.classList.add('hidden');
       modeBar.classList.add('hidden');
       syncDeviceHints();
+      syncPauseBtn();
     }
     if (state !== 'playing') return;
 
@@ -6183,9 +6299,13 @@
     if (Platform.isBackgrounded) return;
     if (state === 'settled') return;
     state = 'settled';
+    paused = false;
+    pauseMenuOpen = false;
+    pausePill.classList.remove('show');
     activeModalKind = '';
     releaseAllInputs();
     syncDeviceHints();
+    syncPauseBtn();
     overtimeModal.classList.remove('show');
     greedModal.classList.remove('show');
     adModal.classList.remove('show');
@@ -6262,7 +6382,6 @@
       }
       const sp = btnReplay.querySelector('span');
       if (sp) sp.textContent = (cleared && activeStage.id < STAGES.length) ? `挑战第 ${activeStage.id + 1} 关` : `重玩第 ${activeStage.id} 关`;
-      btnExitRoom.classList.remove('show');
     } else if (battleMode) {
       if (isTie) {
         battleBanner.className = 'win';
@@ -6281,10 +6400,18 @@
     const replaySpan = btnReplay.querySelector('span');
     if (online.active) {
       if (replaySpan) replaySpan.textContent = online.selfReady ? '已准备 · 等待对手…' : '再来一局（线上复仇）';
-      btnExitRoom.classList.add('show');
-    } else if (!activeStage) {
+      btnExitRoom.textContent = '退出房间';
+      btnExitRoom.classList.remove('btn-glass');
+      btnExitRoom.classList.add('btn-danger');
+    } else if (activeStage) {
+      btnExitRoom.textContent = '退出闯关';
+      btnExitRoom.classList.remove('btn-danger');
+      btnExitRoom.classList.add('btn-glass');
+    } else {
       if (replaySpan) replaySpan.textContent = '再来一局';
-      btnExitRoom.classList.remove('show');
+      btnExitRoom.textContent = '返回大厅';
+      btnExitRoom.classList.remove('btn-danger');
+      btnExitRoom.classList.add('btn-glass');
     }
 
     posterCard.classList.toggle('new-record', isNewRecord || won1v1);
@@ -6350,7 +6477,9 @@
     posterTaunt.textContent = copyText;
     btnCopy.dataset.copy = copyText;
 
+    posterCard.scrollTop = 0;
     settlement.classList.add('show');
+    syncPauseBtn();
     updateHUD();
   }
 
@@ -6378,7 +6507,7 @@
       screenshotExitHint.classList.remove('show');
       return;
     }
-    if (paused || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
+    if (paused || pauseMenuOpen || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
     if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
@@ -6532,7 +6661,7 @@
       screenshotExitHint.classList.remove('show');
       return;
     }
-    if (paused || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
+    if (paused || pauseMenuOpen || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
     if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
@@ -6725,9 +6854,14 @@
       onPointerUp({ pointerId: t.identifier });
     }
   }, { passive: true });
-  // Anti-edge-swipe hardening (stops accidental iOS/Android swipe-back & home-bar exits during play!)
+  // Anti-edge-swipe hardening (stops accidental iOS/Android swipe-back during play, while allowing smooth scrolling in ALL modals/settlement and clean taps on HUD buttons!)
+  const SCROLLABLE_MODAL_SEL = '#hub-card, #poster-card, #poster-wrap, #pvp-modal .modal-card, #user-modal .modal-card, #greed-modal .modal-card, #pause-pill .pause-card, textarea, input';
   document.addEventListener('touchstart', (e) => {
-    if (e.target && e.target.closest && e.target.closest('#hub-card, textarea, input')) return;
+    const tgt = e.target;
+    if (tgt && tgt.closest) {
+      if (tgt.closest('textarea, input, #pause-btn, #sound-btn, #pause-pill .pause-card')) return;
+      if (state !== 'playing' && state !== 'countdown' && tgt.closest(SCROLLABLE_MODAL_SEL)) return;
+    }
     if (!e.touches || !e.touches.length) return;
     const tx = e.touches[0].clientX;
     const ty = e.touches[0].clientY;
@@ -6737,7 +6871,7 @@
     }
   }, { passive: false });
   document.addEventListener('touchmove', (e) => {
-    if (e.target && e.target.closest && e.target.closest('#hub-card, textarea, input')) return;
+    if (e.target && e.target.closest && e.target.closest(SCROLLABLE_MODAL_SEL)) return;
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
@@ -6794,13 +6928,10 @@
         screenshotMode = false;
         settlement.classList.remove('screenshot-mode');
         screenshotExitHint.classList.remove('show');
-      } else if (paused && state === 'playing') {
-        btnResume.click();
-      } else if (state === 'playing' && !paused) {
-        paused = true;
-        releaseAllInputs();
-        Sound.suspend();
-        pausePill.classList.add('show');
+      } else if (pauseMenuOpen) {
+        closePauseMenu();
+      } else if ((state === 'playing' || state === 'countdown' || tutActive) && !pauseMenuOpen) {
+        openPauseMenu();
       } else if (state === 'overtime' && !isModalLocked()) {
         btnSkipOt.click();
       }
@@ -6893,11 +7024,45 @@
     Platform.vibrate('light');
   });
 
+  pauseBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.unlock();
+    openPauseMenu();
+  });
+
   btnResume.addEventListener('click', () => {
-    paused = false;
-    pausePill.classList.remove('show');
-    Sound.resume();
-    lastTs = performance.now();
+    closePauseMenu();
+  });
+
+  pausePill.addEventListener('click', (e) => {
+    if (e.target === pausePill) closePauseMenu();
+  });
+
+  btnPauseRestart.addEventListener('click', () => {
+    closePauseMenu();
+    if (activeStage) startStage(activeStage.id);
+    else resetRound();
+    showIsland('已重新开始本局', 1300);
+  });
+
+  btnPauseExit.addEventListener('click', () => {
+    closePauseMenu();
+    if (online.active) {
+      leaveOnlineRoom(false);
+    } else if (tutActive) {
+      tutActive = false;
+      tutCard.classList.remove('show');
+      resetRound();
+      showIsland('已退出新手教程', 1400);
+    } else if (activeStage) {
+      activeStage = null;
+      stageBar.classList.remove('show');
+      resetRound();
+      showIsland('已退出闯关，返回主界面', 1400);
+    } else {
+      resetRound();
+      showIsland('已退出本局，返回主界面', 1400);
+    }
   });
 
   hubPill.addEventListener('click', (e) => {
@@ -7177,7 +7342,14 @@
 
   btnExitRoom.addEventListener('click', () => {
     settlement.classList.remove('show');
-    leaveOnlineRoom(false);
+    if (online.active) {
+      leaveOnlineRoom(false);
+    } else {
+      activeStage = null;
+      stageBar.classList.remove('show');
+      resetRound();
+      showIsland('已返回主界面', 1200);
+    }
   });
 
   btnGreedSafe.addEventListener('click', () => {
@@ -7339,14 +7511,18 @@
 
   Platform.lifecycle.bind(
     () => {
-      paused = true;
-      releaseAllInputs();
-      Sound.suspend();
-      if (state === 'playing') pausePill.classList.add('show');
+      if (state === 'playing') {
+        openPauseMenu('已暂停，切回继续');
+      } else {
+        paused = true;
+        releaseAllInputs();
+        Sound.suspend();
+      }
     },
     () => {
       if (state !== 'playing') {
         paused = false;
+        pauseMenuOpen = false;
         pausePill.classList.remove('show');
         Sound.resume();
       }
