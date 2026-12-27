@@ -1,17 +1,18 @@
-FROM node:22-alpine
+FROM python:3.13-alpine
 
 WORKDIR /app
-COPY server-lan.mjs index.html ./
+COPY ecs-deploy/ws_server.py index.html ./
 
-ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=8080
-ENV MAX_CONNECTIONS=10000
-ENV MAX_ROOMS=5000
+ENV DB_PATH=/tmp/nebula.db
+ENV SERVE_STATIC_DIR=/app
+ENV MAX_CONNECTIONS=4000
+ENV MAX_ROOMS=2000
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/health || exit 1
 
-CMD ["node", "server-lan.mjs"]
+CMD ["python3", "-u", "/app/ws_server.py"]
