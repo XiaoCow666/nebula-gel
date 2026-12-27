@@ -873,6 +873,71 @@
   }
   #mode-pill:active, #online-pill:active { transform: scale(0.94); }
   #mode-pill.hidden { opacity: 0; pointer-events: none; }
+  #mode-pill.zen-on {
+    color: #c8fff0;
+    border-color: rgba(114, 242, 206, 0.56);
+    background: linear-gradient(135deg, rgba(16, 62, 54, 0.88), rgba(19, 28, 38, 0.88));
+  }
+  .hud-timer-pill.zen {
+    border-color: rgba(114, 242, 206, 0.42);
+  }
+  .hud-timer-pill.zen .timer-dot {
+    background: #72f2ce;
+    box-shadow: 0 0 10px #72f2ce;
+  }
+  .hud-timer-pill.zen #timer-val {
+    color: #d4fff2;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+  #zen-dock {
+    position: absolute;
+    bottom: calc(var(--hud-bottom) + 12px);
+    left: 50%;
+    transform: translateX(-50%) translateY(14px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    border-radius: 999px;
+    background: rgba(18, 24, 36, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 28px rgba(0, 0, 0, 0.42);
+    z-index: 15;
+    opacity: 0;
+    pointer-events: none;
+    max-width: calc(100vw - 24px);
+    transition: opacity 0.24s var(--ease-ios), transform 0.3s var(--spring);
+  }
+  #zen-dock.show {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+  }
+  .zen-btn {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 7px 11px;
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition: transform 0.14s var(--spring), background 0.18s, border-color 0.18s;
+  }
+  .zen-btn:active { transform: scale(0.94); }
+  .zen-btn.active {
+    border-color: rgba(114, 242, 206, 0.58);
+    background: rgba(114, 242, 206, 0.16);
+    color: #dcfff5;
+  }
+  .choice-btn.btn-zen {
+    background: linear-gradient(135deg, rgba(24, 78, 68, 0.62), rgba(22, 46, 58, 0.62));
+    border: 1px solid rgba(114, 242, 206, 0.44);
+    color: #e8fff8;
+  }
   #online-pill {
     color: #dff7ff;
     border-color: rgba(123, 227, 255, 0.36);
@@ -2323,7 +2388,7 @@
   <!-- Top HUD -->
   <header id="hud">
     <div class="hud-score-card glass">
-      <span class="hud-label">分数</span>
+      <span class="hud-label" id="score-label">分数</span>
       <span id="score-val" class="num">0</span>
     </div>
 
@@ -2432,6 +2497,13 @@
 
   <!-- Live 1v1 / Ghost Delta -->
   <div id="ghost-delta" class="glass num">1v1 准备就绪</div>
+
+  <!-- Endless Zen Decompression Dock (visible only in Endless Zen mode) -->
+  <div id="zen-dock" aria-label="无尽解压工具栏">
+    <button id="btn-zen-skin" class="zen-btn" type="button">换材质</button>
+    <button id="btn-zen-tex" class="zen-btn" type="button">脆蜡壳</button>
+    <button id="btn-zen-wave" class="zen-btn" type="button">重镀蜡壳</button>
+  </div>
 
   <!-- Idle-only subtle Feedback Pill (bottom-right, never interferes during play) -->
   <button id="feedback-pill" type="button" aria-label="意见反馈">反馈</button>
@@ -2643,7 +2715,7 @@
       </div>
       <div class="hub-tabs" role="tablist">
         <button class="hub-tab active" data-hub-tab="stages" type="button">闯关</button>
-        <button class="hub-tab" data-hub-tab="battle" type="button">对战</button>
+        <button class="hub-tab" data-hub-tab="battle" type="button">模式</button>
         <button class="hub-tab" data-hub-tab="tutorial" type="button">教程</button>
         <button class="hub-tab" data-hub-tab="skins" type="button">皮肤</button>
       </div>
@@ -2656,6 +2728,10 @@
       <div class="hub-pane" id="hub-pane-battle">
         <p class="sheet-sub" style="margin-bottom:10px">单人视角只看自己的捏捏，左侧双轨进度条实时比拼对手（45s 局）</p>
         <div class="choice-stack">
+          <button id="btn-hub-zen" class="btn btn-zen choice-btn" type="button">
+            <span class="choice-title-row"><span>∞ 无尽解压模式</span><span class="stage-tag" style="color:#8cf7d8">纯捏 · 无广告</span></span>
+            <span class="choice-desc">无限时 · 无烫蜡 · 无弹窗，14款3D材质任换 + 脆蜡/柔胶气泡 + 深按共鸣波</span>
+          </button>
           <button id="btn-hub-online" class="btn btn-primary choice-btn" type="button">
             <span class="choice-title-row"><span>线上实时 1v1 对战</span><span class="stage-tag">3-2-1 同步</span></span>
             <span class="choice-desc">快速匹配 / 创建房号邀好友，冰封真人对手得分减半</span>
@@ -3630,6 +3706,22 @@
       }
     }
 
+    function playBubblePop(pitchNorm = 0.5) {
+      const p = 0.86 + Math.max(0, Math.min(1, pitchNorm)) * 0.42;
+      playOsc('sine', 420 * p, 1420 * p, 0.036, 0.12, 0);
+      if (crackleBuffers.length) {
+        const buf = crackleBuffers[crackleCursor++ % crackleBuffers.length];
+        playBuffer(buf, 0.22, 1.32 + pitchNorm * 0.35, 0, true);
+      }
+    }
+
+    function playZenChime() {
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      for (let i = 0; i < notes.length; i++) {
+        playOsc('sine', notes[i], notes[i], 0.68, 0.055, i * 0.045);
+      }
+    }
+
     return {
       unlock,
       suspend,
@@ -3646,6 +3738,8 @@
       playWaxCoat,
       playSizzle,
       playChargeBurst,
+      playBubblePop,
+      playZenChime,
       playFreeze,
       playCountdown,
       playBreak,
@@ -3661,7 +3755,13 @@
   // Standard 2D context avoids Android Chromium/WebView desynchronized SurfaceView blank-canvas bug
   const ctx = canvas.getContext('2d');
   const hud = document.getElementById('hud');
+  const scoreLabel = document.getElementById('score-label');
   const scoreEl = document.getElementById('score-val');
+  const zenDock = document.getElementById('zen-dock');
+  const btnZenSkin = document.getElementById('btn-zen-skin');
+  const btnZenTex = document.getElementById('btn-zen-tex');
+  const btnZenWave = document.getElementById('btn-zen-wave');
+  const btnHubZen = document.getElementById('btn-hub-zen');
   const timerPill = document.getElementById('timer-pill');
   const timerEl = document.getElementById('timer-val');
   const soundBtn = document.getElementById('sound-btn');
@@ -4168,7 +4268,7 @@
       waxPlates[i].special = 'none';
       waxPlates[i].hotTimer = 0;
     }
-    assignSweetSpots(2);
+    if (!zenMode) assignSweetSpots(2);
   }
 
   function findPlateAt(x, y) {
@@ -5373,6 +5473,134 @@
   // v5 Gameplay State: Stages, Tutorial, Invincible Rush, Scorch, Crit Pity
   let activeStage = null;      // null | STAGES[i]
   let tutActive = false;
+  let zenMode = false;
+  let zenTexture = 'wax';      // 'wax' | 'gel'
+  let zenPops = 0;
+  let zenSpecimenIdx = 0;
+  let zenBubbleTimer = 0;
+  const MAX_ZEN_BUBBLES = 20;
+  const zenBubbles = Array.from({ length: MAX_ZEN_BUBBLES }, () => ({
+    active: false, nx: 0, ny: 0, r: 0, targetR: 12, life: 0, maxLife: 10, phase: 0,
+  }));
+
+  function spawnZenBubble(count = 1) {
+    let added = 0;
+    for (let i = 0; i < MAX_ZEN_BUBBLES && added < count; i++) {
+      const b = zenBubbles[i];
+      if (b.active) continue;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 0.14 + Math.sqrt(Math.random()) * 0.62;
+      b.active = true;
+      b.nx = Math.cos(ang) * dist;
+      b.ny = Math.sin(ang) * dist;
+      b.r = 1;
+      b.targetR = 9 + Math.random() * 10;
+      b.maxLife = 9 + Math.random() * 8;
+      b.life = b.maxLife;
+      b.phase = Math.random() * Math.PI * 2;
+      added++;
+    }
+  }
+
+  function popZenBubblesNear(x, y, radiusPx = 40) {
+    const gx = cx + pointer.stretchX * 0.52;
+    const gy = cy + pointer.stretchY * 0.52;
+    let popped = 0;
+    for (let i = 0; i < MAX_ZEN_BUBBLES; i++) {
+      const b = zenBubbles[i];
+      if (!b.active) continue;
+      const bx = gx + b.nx * baseRadius;
+      const by = gy + b.ny * baseRadius;
+      if (Math.hypot(x - bx, y - by) <= radiusPx + b.r) {
+        b.active = false;
+        popped++;
+        zenPops++;
+        spawnRing(bx, by, b.r * 0.6, b.r * 2.8, 0.34, activeSpecimen.accent, 1.8);
+        for (let k = 0; k < 5; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 45 + Math.random() * 90;
+          spawnParticle(bx, by, Math.cos(a) * spd, Math.sin(a) * spd, 2.2 + Math.random() * 2.4, 0.38, k % 2 === 0 ? '#ffffff' : activeSpecimen.rim, false);
+        }
+        Sound.playBubblePop(Math.min(1, b.r / 20));
+        Platform.vibrate('light');
+      }
+    }
+    if (popped > 0) {
+      score = zenPops;
+      displayScore = zenPops;
+      scoreEl.textContent = fmtNum(zenPops);
+      scoreBumpVal = 0.72;
+    }
+    return popped;
+  }
+
+  function triggerZenResonance(x, y) {
+    const gx = cx + pointer.stretchX * 0.52;
+    const gy = cy + pointer.stretchY * 0.52;
+    spawnRing(x, y, 16, baseRadius * 1.9, 0.62, '#72f2ce', 3.0);
+    spawnRing(gx, gy, 24, baseRadius * 2.2, 0.78, '#f8e5ae', 2.2);
+    spawnRing(gx, gy, 10, baseRadius * 1.5, 0.52, '#ffffff', 1.8);
+    Sound.playZenChime();
+    Platform.vibrate('medium');
+    shakeMag = 2.6;
+    let burstCount = 0;
+    for (let i = 0; i < MAX_ZEN_BUBBLES; i++) {
+      const b = zenBubbles[i];
+      if (!b.active) continue;
+      b.active = false;
+      burstCount++;
+      const bx = gx + b.nx * baseRadius;
+      const by = gy + b.ny * baseRadius;
+      spawnRing(bx, by, 4, b.r * 2.6, 0.36, '#c8fff0', 1.5);
+    }
+    if (zenTexture === 'wax' && recoatTimer <= 0) {
+      for (let i = 0; i < WAX_PLATE_COUNT; i++) waxPlates[i].state = 2;
+      spawnWaxShards(gx, gy, 20, false);
+      recoatTimer = 0.62;
+      recoatWave = 0;
+      Sound.playShellShatter();
+    } else if (zenTexture === 'gel') {
+      spawnZenBubble(8);
+    }
+    zenPops += Math.max(5, burstCount);
+    score = zenPops;
+    displayScore = zenPops;
+    scoreEl.textContent = fmtNum(zenPops);
+    scoreBumpVal = 1.0;
+    spawnFloat(gx, gy - 30, '深呼吸 · 压力清空', '#b6ffea', 1.24, '极光共鸣波');
+  }
+
+  function syncZenDockUI() {
+    if (!zenDock) return;
+    zenDock.classList.toggle('show', zenMode && state !== 'settled');
+    if (btnZenTex) {
+      btnZenTex.textContent = zenTexture === 'gel' ? '柔胶气泡' : '脆蜡壳';
+      btnZenTex.classList.toggle('active', zenTexture === 'gel');
+    }
+    if (btnZenWave) {
+      btnZenWave.textContent = zenTexture === 'gel' ? '释放气泡' : '重镀蜡壳';
+    }
+  }
+
+  function enterZenMode() {
+    leaveOnlineRoom(true);
+    activeStage = null;
+    stageBar.classList.remove('show');
+    tutActive = false;
+    tutCard.classList.remove('show');
+    zenMode = true;
+    battleMode = false;
+    zenSpecimenIdx = Math.max(0, SPECIMENS.findIndex(s => s.id === (activeSpecimen && activeSpecimen.id)));
+    resetRound();
+    showIsland('已进入无尽解压 · 无限时无广告，随心捏', 2000);
+  }
+
+  function exitZenMode() {
+    if (!zenMode) return;
+    zenMode = false;
+    activeSpecimen = getSpecimen(save.activeSpecimenId);
+    if (zenDock) zenDock.classList.remove('show');
+  }
   let tutStep = 0;             // 0..3
   let tutProgress = 0;
   let tutTarget = 3;
@@ -5462,6 +5690,7 @@
 
   function startStage(stageId) {
     const st = STAGES.find(s => s.id === stageId) || STAGES[0];
+    exitZenMode();
     leaveOnlineRoom(true);
     tutActive = false;
     tutCard.classList.remove('show');
@@ -5538,6 +5767,7 @@
   }
 
   function startTutorial() {
+    exitZenMode();
     leaveOnlineRoom(true);
     activeStage = null;
     stageBar.classList.remove('show');
@@ -5595,7 +5825,7 @@
       pauseBtn.classList.toggle('show', activePlay);
     }
     if (feedbackPill) {
-      feedbackPill.classList.toggle('hidden', state !== 'idle' || settlement.classList.contains('show'));
+      feedbackPill.classList.toggle('hidden', zenMode || state !== 'idle' || settlement.classList.contains('show'));
     }
   }
 
@@ -5613,6 +5843,13 @@
       pauseSub.textContent = `当前 ${fmtCompact(score)} 分 · 线上对战计时不会暂停`;
       btnPauseRestart.style.display = 'none';
       btnPauseExit.textContent = '退出线上对战';
+    } else if (zenMode) {
+      pauseModeTag.textContent = '∞ 无尽解压模式';
+      pauseTitle.textContent = customTitle || '轻松小憩';
+      pauseSub.textContent = `本次已解压捏碎 ${fmtNum(zenPops)} 次 · 无广告无限时`;
+      btnPauseRestart.textContent = '重置计数';
+      btnPauseRestart.style.display = 'flex';
+      btnPauseExit.textContent = '退出无尽模式 · 返回主界面';
     } else if (tutActive) {
       pauseModeTag.textContent = '新手教程';
       pauseTitle.textContent = customTitle || '教学暂停';
@@ -5623,18 +5860,21 @@
       pauseModeTag.textContent = `闯关 · 第 ${activeStage.id} 关`;
       pauseTitle.textContent = customTitle || '游戏暂停';
       pauseSub.textContent = `当前 ${fmtCompact(score)} / 目标 ${fmtCompact(activeStage.target)}`;
+      btnPauseRestart.textContent = '重新开始本局';
       btnPauseRestart.style.display = 'flex';
       btnPauseExit.textContent = '退出闯关 · 返回主界面';
     } else if (battleMode) {
       pauseModeTag.textContent = '人机 1v1';
       pauseTitle.textContent = customTitle || '游戏暂停';
       pauseSub.textContent = `我方 ${fmtCompact(score)} vs ${fmtCompact(rivalScore)}`;
+      btnPauseRestart.textContent = '重新开始本局';
       btnPauseRestart.style.display = 'flex';
       btnPauseExit.textContent = '退出本局 · 返回主界面';
     } else {
       pauseModeTag.textContent = '单人冲榜';
       pauseTitle.textContent = customTitle || '游戏暂停';
       pauseSub.textContent = `当前 ${fmtCompact(score)} 分 · 随时可重开或退出`;
+      btnPauseRestart.textContent = '重新开始本局';
       btnPauseRestart.style.display = 'flex';
       btnPauseExit.textContent = '退出本局 · 返回主界面';
     }
@@ -5652,6 +5892,25 @@
 
   function updateHUD() {
     syncPauseBtn();
+    if (zenMode) {
+      if (scoreLabel) scoreLabel.textContent = '已捏碎';
+      timerPill.classList.add('zen');
+      timerPill.classList.remove('urgent', 'heartbeat');
+      urgentGlow.classList.remove('active');
+      comboWrap.classList.remove('show', 'fever');
+      riskPill.classList.remove('show');
+      ghostRailWrap.style.display = 'none';
+      ghostDelta.style.display = 'none';
+      if (hudCache.timerStr !== '∞ 解压') {
+        hudCache.timerStr = '∞ 解压';
+        timerEl.textContent = '∞ 解压';
+      }
+      return;
+    }
+    if (scoreLabel && scoreLabel.textContent !== '分数') scoreLabel.textContent = '分数';
+    timerPill.classList.remove('zen');
+    if (ghostRailWrap.style.display === 'none') ghostRailWrap.style.display = '';
+    if (ghostDelta.style.display === 'none') ghostDelta.style.display = '';
     const timerStr = Math.max(0, timeLeft).toFixed(1);
     if (timerStr !== hudCache.timerStr) {
       hudCache.timerStr = timerStr;
@@ -5831,11 +6090,15 @@
     flashAlpha = 0;
     screenshotMode = false;
 
-    activeSpecimen = getSpecimen(save.activeSpecimenId);
+    activeSpecimen = zenMode ? SPECIMENS[zenSpecimenIdx % SPECIMENS.length] : getSpecimen(save.activeSpecimenId);
     applyThemeAccent(activeSpecimen);
     buildSprites();
     activeCore = makeCore(false);
     nextCore = makeCore(true);
+    zenPops = 0;
+    zenBubbleTimer = 0.25;
+    for (let i = 0; i < MAX_ZEN_BUBBLES; i++) zenBubbles[i].active = false;
+    if (zenMode && zenTexture === 'gel') spawnZenBubble(7);
 
     waxLayer = 1;
     hotSpawnTimer = 5.5;
@@ -5860,8 +6123,10 @@
     otCard.classList.remove('locked');
     modeBar.classList.remove('hidden');
     modePill.classList.remove('hidden');
-    modePill.textContent = battleMode ? '人机 1v1' : '单人冲榜';
+    modePill.classList.toggle('zen-on', zenMode);
+    modePill.textContent = zenMode ? '无尽解压' : battleMode ? '人机 1v1' : '单人冲榜';
     syncOnlinePill();
+    syncZenDockUI();
 
     pointer.down = false;
     spaceChargeActive = false;
@@ -5899,6 +6164,7 @@
     screenshotExitHint.classList.remove('show');
     hud.classList.remove('dimmed');
     ghostRailWrap.classList.remove('dimmed');
+    firstHint.textContent = zenMode ? '无限时 · 无广告 · 轻点揉捏或长按释放共鸣波' : '轻点 · 按压 · 揉捏，捏碎脆蜡';
     firstHint.classList.remove('hidden');
 
     scoreEl.textContent = '0';
@@ -5954,6 +6220,50 @@
       syncPauseBtn();
     }
     if (state !== 'playing') return;
+
+    if (zenMode) {
+      const nowMsZ = performance.now();
+      if (!fromChain && !isChargeBurst && nowMsZ - lastHarvestAt < 65) return;
+      if (!fromChain) lastHarvestAt = nowMsZ;
+      if (isChargeBurst) {
+        triggerZenResonance(x, y);
+        return;
+      }
+      const poppedB = popZenBubblesNear(x, y, 42);
+      if (zenTexture === 'wax' && recoatTimer <= 0) {
+        const wRes = crackWaxAt(x, y, false, 0);
+        Sound.playWaxCrack(Math.min(10, zenPops % 12), 'common', false);
+        spawnRing(x, y, 10, 86, 0.38, activeSpecimen.accent, 2.0);
+        if (wRes.shatteredAll) {
+          recoatTimer = 0.58;
+          recoatWave = 0;
+          Sound.playShellShatter();
+          spawnWaxShards(cx, cy, 18, false);
+          spawnFloat(cx, cy - 36, '整壳碎净 · 重新镀蜡', '#b6ffea', 1.15);
+        }
+      } else if (zenTexture === 'gel' || poppedB === 0) {
+        if (zenTexture === 'gel') spawnZenBubble(1 + (Math.random() < 0.45 ? 1 : 0));
+        Sound.playBubblePop(Math.random());
+        spawnRing(x, y, 8, 72, 0.34, '#c8fff0', 1.8);
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = 55 + Math.random() * 115;
+          spawnParticle(x, y, Math.cos(a) * spd, Math.sin(a) * spd, 2.2 + Math.random() * 3.0, 0.4, i % 2 === 0 ? '#ffffff' : activeSpecimen.accent, false);
+        }
+      }
+      const pAngZ = Math.atan2(y - cy, x - cx);
+      for (let i = 0; i < NODE_COUNT; i++) {
+        const dA = Math.cos(nodes[i].angle - pAngZ);
+        nodes[i].vr += (dA > 0 ? -135 : 80) * (0.65 + Math.abs(dA));
+      }
+      zenPops++;
+      score = zenPops;
+      displayScore = zenPops;
+      scoreEl.textContent = fmtNum(zenPops);
+      scoreBumpVal = 0.8;
+      if (zenPops % 5 === 0) Platform.vibrate('light');
+      return;
+    }
 
     const nowMs = performance.now();
     const minInterval = invincibleTimer > 0 ? 0.055 : MIN_HARVEST_INTERVAL;
@@ -6715,6 +7025,7 @@
       lastStretchAudioTime = simTime;
       Sound.playKneadCrackle(Math.min(1, stepDist / 18));
       spawnWaxShards(x, y, 1, false);
+      if (zenMode && state === 'playing') popZenBubblesNear(x, y, 30);
     }
 
     // Kneading / dragging across surface crunches next wax plate & scores
@@ -6888,6 +7199,7 @@
       lastStretchAudioTime = simTime;
       Sound.playKneadCrackle(Math.min(1, stepDist / 18));
       spawnWaxShards(x, y, 1, false);
+      if (zenMode && state === 'playing') popZenBubblesNear(x, y, 30);
     }
 
     // Kneading / dragging across surface crunches next wax plate & scores
@@ -6990,7 +7302,7 @@
   document.addEventListener('touchstart', (e) => {
     const tgt = e.target;
     if (tgt && tgt.closest) {
-      if (tgt.closest('textarea, input, #pause-btn, #sound-btn, #feedback-pill, #pause-pill .pause-card, #feedback-modal .modal-card')) return;
+      if (tgt.closest('textarea, input, #pause-btn, #sound-btn, #feedback-pill, #zen-dock, #pause-pill .pause-card, #feedback-modal .modal-card')) return;
       if (state !== 'playing' && state !== 'countdown' && tgt.closest(SCROLLABLE_MODAL_SEL)) return;
     }
     if (!e.touches || !e.touches.length) return;
@@ -7182,6 +7494,11 @@
     closePauseMenu();
     if (online.active) {
       leaveOnlineRoom(false);
+    } else if (zenMode) {
+      exitZenMode();
+      battleMode = true;
+      resetRound();
+      showIsland('已退出无尽模式，返回主界面', 1400);
     } else if (tutActive) {
       tutActive = false;
       tutCard.classList.remove('show');
@@ -7311,8 +7628,14 @@
     });
   });
 
+  btnHubZen.addEventListener('click', () => {
+    hubModal.classList.remove('show');
+    enterZenMode();
+  });
+
   btnHubOnline.addEventListener('click', () => {
     hubModal.classList.remove('show');
+    exitZenMode();
     activeStage = null;
     stageBar.classList.remove('show');
     openPvpModal('');
@@ -7320,6 +7643,7 @@
 
   btnHubAi.addEventListener('click', () => {
     hubModal.classList.remove('show');
+    exitZenMode();
     leaveOnlineRoom(true);
     activeStage = null;
     stageBar.classList.remove('show');
@@ -7330,12 +7654,59 @@
 
   btnHubSolo.addEventListener('click', () => {
     hubModal.classList.remove('show');
+    exitZenMode();
     leaveOnlineRoom(true);
     activeStage = null;
     stageBar.classList.remove('show');
     battleMode = false;
     resetRound();
     showIsland('已切到单人冲榜模式（45s）', 1500);
+  });
+
+  btnZenSkin.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.unlock();
+    zenSpecimenIdx = (zenSpecimenIdx + 1) % SPECIMENS.length;
+    activeSpecimen = SPECIMENS[zenSpecimenIdx];
+    applyThemeAccent(activeSpecimen);
+    buildSprites();
+    Sound.playChime('safe');
+    Platform.vibrate('light');
+    showIsland(`材质 ${zenSpecimenIdx + 1}/${SPECIMENS.length} · ${activeSpecimen.name}`, 1400);
+  });
+
+  btnZenTex.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.unlock();
+    zenTexture = zenTexture === 'wax' ? 'gel' : 'wax';
+    syncZenDockUI();
+    if (zenTexture === 'gel') {
+      spawnZenBubble(8);
+      Sound.playBubblePop(0.75);
+      showIsland('柔胶气泡质感 · 滑动捏爆微泡', 1500);
+    } else {
+      recoatTimer = 0.42;
+      recoatWave = 0;
+      Sound.playWaxCoat();
+      showIsland('脆蜡壳质感 · 尽情听声碎蜡', 1500);
+    }
+    Platform.vibrate('light');
+  });
+
+  btnZenWave.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.unlock();
+    if (zenTexture === 'gel') {
+      spawnZenBubble(8);
+      Sound.playZenChime();
+      showIsland('已释放新一批解压微泡', 1300);
+    } else {
+      recoatTimer = 0.42;
+      recoatWave = 0;
+      Sound.playWaxCoat();
+      showIsland('正在重镀全新脆蜡壳…', 1300);
+    }
+    Platform.vibrate('light');
   });
 
   btnHubStartTut.addEventListener('click', () => {
@@ -7363,11 +7734,18 @@
   modePill.addEventListener('click', (e) => {
     e.stopPropagation();
     if (state !== 'idle' || online.active) return;
-    battleMode = !battleMode;
-    modePill.textContent = battleMode ? '人机 1v1' : '单人冲榜';
-    hudCache.ghostText = '';
-    updateHUD();
-    showIsland(battleMode ? `已切到人机 1v1 · 对手「${rivalName}」` : '已切到单人冲榜模式', 1400);
+    if (zenMode) {
+      exitZenMode();
+      battleMode = false;
+      resetRound();
+      showIsland('已切到单人冲榜模式', 1400);
+    } else if (battleMode) {
+      enterZenMode();
+    } else {
+      battleMode = true;
+      resetRound();
+      showIsland(`已切到人机 1v1 · 对手「${rivalName}」`, 1400);
+    }
     Platform.vibrate('light');
   });
 
@@ -7972,7 +8350,7 @@
         }
       }
     }
-    if (state === 'playing' && recoatTimer <= 0 && !tutActive) {
+    if (state === 'playing' && recoatTimer <= 0 && !tutActive && !zenMode) {
       hotSpawnTimer -= dt;
       if (hotSpawnTimer <= 0) {
         const baseFreq = activeStage ? activeStage.hotFreq : 6.2;
@@ -8080,8 +8458,27 @@
     if (activeCore) activeCore.ang += activeCore.orbitSpeed * dt * (1 + (fever ? 0.6 : 0));
     if (nextCore) nextCore.ang += nextCore.orbitSpeed * 0.55 * dt;
 
+    // Endless Zen surface micro-bubbles growth & ambient spawning
+    if (zenMode) {
+      let activeBubbles = 0;
+      for (let i = 0; i < MAX_ZEN_BUBBLES; i++) {
+        const b = zenBubbles[i];
+        if (!b.active) continue;
+        activeBubbles++;
+        b.r += (b.targetR - b.r) * Math.min(1, dt * 7);
+        b.life -= dt;
+        if (b.life <= 0) b.active = false;
+      }
+      zenBubbleTimer -= dt;
+      const cap = zenTexture === 'gel' ? 13 : 4;
+      if (zenBubbleTimer <= 0 && activeBubbles < cap) {
+        zenBubbleTimer = zenTexture === 'gel' ? 0.45 : 1.4;
+        spawnZenBubble(1);
+      }
+    }
+
     // Active Round Logic
-    if (state === 'playing') {
+    if (state === 'playing' && !zenMode) {
       if (online.active) {
         timeLeft = Math.max(0, (online.endAt - syncedNow()) / 1000);
       } else {
@@ -8416,14 +8813,14 @@
     }
 
     // Layer D: Next-Hook preview silhouette deeper inside the gel
-    if (nextCore && state !== 'settled') {
+    if (nextCore && state !== 'settled' && !zenMode) {
       const nx = gx + Math.cos(nextCore.ang + Math.PI) * baseRadius * (nextCore.dist + 0.14);
       const ny = gy + Math.sin(nextCore.ang + Math.PI) * baseRadius * (nextCore.dist + 0.14);
       drawStarCore(nx, ny, nextCore, true);
     }
 
     // Layer E: Active glowing Star-Core (follows stretch magnet!)
-    if (activeCore && state !== 'settled') {
+    if (activeCore && state !== 'settled' && !zenMode) {
       const coreX = gx + Math.cos(activeCore.ang) * baseRadius * activeCore.dist + pointer.stretchX * 0.42;
       const coreY = gy + Math.sin(activeCore.ang) * baseRadius * activeCore.dist + pointer.stretchY * 0.42;
       drawStarCore(coreX, coreY, activeCore, false);
@@ -8575,7 +8972,9 @@
       ctx.globalAlpha = 1;
     };
 
-    if (recoatTimer > 0 && recoatWave > 0) {
+    if (zenMode && zenTexture === 'gel') {
+      // Pure soft silicone gel view: wax plates hidden so bubbles shine
+    } else if (recoatTimer > 0 && recoatWave > 0) {
       // Silky top-to-bottom molten wax re-coat wave
       ctx.save();
       const waveY = gy - baseRadius * 1.2 + recoatWave * baseRadius * 2.5;
@@ -8604,6 +9003,31 @@
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
+      }
+    }
+
+    // Layer G+: Translucent refractive Zen surface micro-bubbles (poppable!)
+    if (zenMode) {
+      for (let i = 0; i < MAX_ZEN_BUBBLES; i++) {
+        const b = zenBubbles[i];
+        if (!b.active || b.r < 1.5) continue;
+        const bx = gx + b.nx * baseRadius;
+        const by = gy + b.ny * baseRadius + Math.sin(simTime * 2.2 + b.phase) * 2.0;
+        const bg = ctx.createRadialGradient(bx - b.r * 0.3, by - b.r * 0.32, b.r * 0.1, bx, by, b.r);
+        bg.addColorStop(0, 'rgba(255,255,255,0.72)');
+        bg.addColorStop(0.55, 'rgba(200,255,244,0.20)');
+        bg.addColorStop(1, 'rgba(114,242,206,0.34)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(bx - b.r * 0.32, by - b.r * 0.34, b.r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
