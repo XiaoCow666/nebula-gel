@@ -9,6 +9,7 @@ Environment=HOST=127.0.0.1
 Environment=PORT=18765
 Environment=MAX_CONNECTIONS=4000
 Environment=MAX_ROOMS=2000
+EnvironmentFile=-/opt/nebula-gel/mail.env
 ExecStart=/root/miniconda/bin/python3 -u /opt/nebula-gel/ws_server.py
 Restart=always
 RestartSec=2

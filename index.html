@@ -2094,6 +2094,91 @@
     touch-action: auto;
   }
 
+  /* Feedback Entry Pill & Modal (v5.4) */
+  #feedback-pill {
+    position: absolute;
+    bottom: calc(var(--hud-bottom) + 12px);
+    right: var(--safe-right);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: rgba(19, 24, 36, 0.80);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.28);
+    cursor: pointer;
+    outline: none;
+    z-index: 14;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: transform 0.16s var(--spring), opacity 0.2s, border-color 0.2s, color 0.2s;
+  }
+  #feedback-pill:active { transform: scale(0.93); }
+  #feedback-pill.hidden { opacity: 0; pointer-events: none; }
+  #feedback-modal { z-index: 54; }
+  #feedback-modal .modal-card {
+    max-height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  #feedback-modal .modal-card::-webkit-scrollbar { display: none; }
+  .fb-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .fb-cat {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 11px;
+    cursor: pointer;
+    transition: border-color 0.16s, background 0.16s, color 0.16s;
+  }
+  .fb-cat.active {
+    border-color: var(--accent);
+    background: rgba(123, 227, 255, 0.16);
+    color: #e8faff;
+  }
+  #fb-content {
+    width: 100%;
+    min-height: 106px;
+    border-radius: 15px;
+    padding: 11px 12px;
+    background: rgba(0, 0, 0, 0.30);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 13.5px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+    touch-action: auto;
+  }
+  #fb-content:focus {
+    border-color: var(--accent);
+    background: rgba(0, 0, 0, 0.38);
+  }
+  .fb-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin: 4px 2px 9px;
+  }
+
   /* Desktop / PC Polish (hidden on touch mobile) */
   #stage.cursor-grab { cursor: grab; }
   #stage.cursor-grabbing { cursor: grabbing; }
@@ -2348,6 +2433,9 @@
   <!-- Live 1v1 / Ghost Delta -->
   <div id="ghost-delta" class="glass num">1v1 准备就绪</div>
 
+  <!-- Idle-only subtle Feedback Pill (bottom-right, never interferes during play) -->
+  <button id="feedback-pill" type="button" aria-label="意见反馈">反馈</button>
+
   <!-- In-Game Pause / Restart / Exit Menu Sheet -->
   <div id="pause-pill">
     <div class="pause-card modal-card">
@@ -2358,6 +2446,7 @@
         <button id="btn-resume" class="btn btn-primary" type="button"><span>继续游戏</span><span class="kbd-hint">Space</span></button>
         <button id="btn-pause-restart" class="btn btn-glass" type="button">重新开始本局</button>
         <button id="btn-pause-exit" class="btn btn-danger" type="button">退出本局 · 返回主界面</button>
+        <button id="btn-pause-feedback" class="btn btn-ghost" style="min-height:36px;font-size:12.5px" type="button">提交意见反馈</button>
       </div>
     </div>
   </div>
@@ -2604,6 +2693,7 @@
           <button class="perf-chip" data-perf="low" type="button">流畅</button>
         </div>
       </div>
+      <button id="btn-hub-feedback" class="btn btn-ghost" style="width:100%;margin-top:10px;min-height:36px;font-size:12.5px" type="button">遇到问题或有好点子？提交意见反馈</button>
     </div>
   </div>
 
@@ -2675,6 +2765,32 @@
       <div class="hub-pane" id="user-pane-matches">
         <div id="match-list" class="match-list"><div class="pvp-empty-rooms">登录后查看最近 10 场线上对战记录</div></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Feedback Modal (sends to developer mailbox via ECS backend) -->
+  <div id="feedback-modal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="pvp-head-row">
+        <h2 class="sheet-title" style="margin:0">意见反馈</h2>
+        <button id="btn-fb-close" class="pvp-close-x" type="button" aria-label="关闭">×</button>
+      </div>
+      <p class="sheet-sub" style="margin-bottom:12px">你的每一条建议都会直达开发者邮箱，帮助星云捏捏变得更好玩</p>
+      <div class="fb-cats" id="fb-cats">
+        <button class="fb-cat active" data-fb-cat="体验建议" type="button">体验建议</button>
+        <button class="fb-cat" data-fb-cat="Bug 反馈" type="button">Bug 反馈</button>
+        <button class="fb-cat" data-fb-cat="数值平衡" type="button">数值平衡</button>
+        <button class="fb-cat" data-fb-cat="对战问题" type="button">对战问题</button>
+        <button class="fb-cat" data-fb-cat="其他" type="button">其他</button>
+      </div>
+      <textarea id="fb-content" maxlength="600" rows="4" placeholder="请描述你遇到的问题、手感建议或想要的新功能…"></textarea>
+      <div class="fb-meta-row">
+        <span>会自动附带机型分辨率与模式，便于排查</span>
+        <span id="fb-count" class="num">0/600</span>
+      </div>
+      <input id="fb-contact" class="pvp-input" type="text" maxlength="80" placeholder="联系方式（选填：邮箱 / 微信 / 手机号）" autocomplete="off" style="margin-bottom:12px" />
+      <button id="btn-fb-submit" class="btn btn-primary" style="width:100%" type="button">发送反馈</button>
+      <div id="fb-msg" class="user-msg"></div>
     </div>
   </div>
 
@@ -3573,6 +3689,17 @@
   const btnResume = document.getElementById('btn-resume');
   const btnPauseRestart = document.getElementById('btn-pause-restart');
   const btnPauseExit = document.getElementById('btn-pause-exit');
+  const btnPauseFeedback = document.getElementById('btn-pause-feedback');
+  const btnHubFeedback = document.getElementById('btn-hub-feedback');
+  const feedbackPill = document.getElementById('feedback-pill');
+  const feedbackModal = document.getElementById('feedback-modal');
+  const btnFbClose = document.getElementById('btn-fb-close');
+  const fbCats = document.getElementById('fb-cats');
+  const fbContent = document.getElementById('fb-content');
+  const fbCount = document.getElementById('fb-count');
+  const fbContact = document.getElementById('fb-contact');
+  const btnFbSubmit = document.getElementById('btn-fb-submit');
+  const fbMsg = document.getElementById('fb-msg');
 
   const greedModal = document.getElementById('greed-modal');
   const greedCard = document.getElementById('greed-card');
@@ -5463,9 +5590,13 @@
   }
 
   function syncPauseBtn() {
-    if (!pauseBtn) return;
-    const activePlay = (state === 'playing' || state === 'countdown' || state === 'waiting_result' || tutActive) && !settlement.classList.contains('show');
-    pauseBtn.classList.toggle('show', activePlay);
+    if (pauseBtn) {
+      const activePlay = (state === 'playing' || state === 'countdown' || state === 'waiting_result' || tutActive) && !settlement.classList.contains('show');
+      pauseBtn.classList.toggle('show', activePlay);
+    }
+    if (feedbackPill) {
+      feedbackPill.classList.toggle('hidden', state !== 'idle' || settlement.classList.contains('show'));
+    }
   }
 
   function openPauseMenu(customTitle = '') {
@@ -6508,7 +6639,7 @@
       return;
     }
     if (paused || pauseMenuOpen || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
-    if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
+    if (pvpModal.classList.contains('show') || userModal.classList.contains('show') || feedbackModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
     const x = e.clientX;
@@ -6662,7 +6793,7 @@
       return;
     }
     if (paused || pauseMenuOpen || state === 'countdown' || state === 'waiting_result' || state === 'greed' || state === 'overtime' || state === 'settled') return;
-    if (pvpModal.classList.contains('show') || userModal.classList.contains('show')) return;
+    if (pvpModal.classList.contains('show') || userModal.classList.contains('show') || feedbackModal.classList.contains('show')) return;
     if (isInteractiveUI(e.target)) return;
 
     if (e.pointerType === 'mouse' && e.button !== undefined && e.button !== 0 && e.button !== 2) return;
@@ -6855,11 +6986,11 @@
     }
   }, { passive: true });
   // Anti-edge-swipe hardening (stops accidental iOS/Android swipe-back during play, while allowing smooth scrolling in ALL modals/settlement and clean taps on HUD buttons!)
-  const SCROLLABLE_MODAL_SEL = '#hub-card, #poster-card, #poster-wrap, #pvp-modal .modal-card, #user-modal .modal-card, #greed-modal .modal-card, #pause-pill .pause-card, textarea, input';
+  const SCROLLABLE_MODAL_SEL = '#hub-card, #poster-card, #poster-wrap, #pvp-modal .modal-card, #user-modal .modal-card, #feedback-modal .modal-card, #greed-modal .modal-card, #pause-pill .pause-card, textarea, input';
   document.addEventListener('touchstart', (e) => {
     const tgt = e.target;
     if (tgt && tgt.closest) {
-      if (tgt.closest('textarea, input, #pause-btn, #sound-btn, #pause-pill .pause-card')) return;
+      if (tgt.closest('textarea, input, #pause-btn, #sound-btn, #feedback-pill, #pause-pill .pause-card, #feedback-modal .modal-card')) return;
       if (state !== 'playing' && state !== 'countdown' && tgt.closest(SCROLLABLE_MODAL_SEL)) return;
     }
     if (!e.touches || !e.touches.length) return;
@@ -6918,7 +7049,9 @@
 
     if (code === 'Escape' && !e.repeat) {
       e.preventDefault();
-      if (copyModal.classList.contains('show')) {
+      if (feedbackModal.classList.contains('show')) {
+        feedbackModal.classList.remove('show');
+      } else if (copyModal.classList.contains('show')) {
         copyModal.classList.remove('show');
       } else if (userModal.classList.contains('show')) {
         userModal.classList.remove('show');
@@ -7062,6 +7195,101 @@
     } else {
       resetRound();
       showIsland('已退出本局，返回主界面', 1400);
+    }
+  });
+
+  // Feedback Modal Wiring (3 entry points: idle pill, mode hub, pause menu)
+  let fbCategory = '体验建议';
+  let fbCooldownUntil = 0;
+  let fbBusy = false;
+
+  function setFbMsg(text, isErr = false) {
+    if (!fbMsg) return;
+    fbMsg.textContent = text || '';
+    fbMsg.classList.toggle('err', !!isErr);
+  }
+
+  function openFeedbackModal() {
+    Sound.unlock();
+    setFbMsg('');
+    fbCount.textContent = `${fbContent.value.length}/600`;
+    feedbackModal.classList.add('show');
+    Platform.vibrate('light');
+  }
+
+  feedbackPill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openFeedbackModal();
+  });
+  btnHubFeedback.addEventListener('click', () => {
+    hubModal.classList.remove('show');
+    openFeedbackModal();
+  });
+  btnPauseFeedback.addEventListener('click', () => {
+    openFeedbackModal();
+  });
+  btnFbClose.addEventListener('click', () => {
+    feedbackModal.classList.remove('show');
+  });
+  feedbackModal.addEventListener('click', (e) => {
+    if (e.target === feedbackModal) feedbackModal.classList.remove('show');
+  });
+  fbCats.querySelectorAll('.fb-cat').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      fbCategory = btn.dataset.fbCat || '体验建议';
+      fbCats.querySelectorAll('.fb-cat').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  fbContent.addEventListener('input', () => {
+    fbCount.textContent = `${fbContent.value.length}/600`;
+  });
+  btnFbSubmit.addEventListener('click', async () => {
+    if (fbBusy) return;
+    const content = fbContent.value.trim();
+    if (content.length < 2) {
+      setFbMsg('请至少输入 2 个字的反馈内容', true);
+      return;
+    }
+    const now = Date.now();
+    if (now < fbCooldownUntil) {
+      const waitSec = Math.ceil((fbCooldownUntil - now) / 1000);
+      setFbMsg(`提交成功不久，请 ${waitSec}s 后再发`, true);
+      return;
+    }
+    fbBusy = true;
+    btnFbSubmit.disabled = true;
+    setFbMsg('正在发送…');
+    try {
+      const modeName = online.active ? 'online_pvp' : activeStage ? `stage_${activeStage.id}` : tutActive ? 'tutorial' : battleMode ? 'ai_1v1' : 'solo';
+      const data = await apiRequest('/feedback', {
+        method: 'POST',
+        body: {
+          category: fbCategory,
+          content,
+          contact: fbContact.value.trim(),
+          meta: {
+            mode: modeName,
+            score: Math.round(score),
+            viewport: `${vw}x${vh}`,
+            perfTier: activePerfTier,
+            ver: 'v5.4',
+            nickname: (auth.user && auth.user.nickname) || save.pvpName || '',
+            ua: (navigator.userAgent || '').slice(0, 120),
+          },
+        },
+      });
+      fbCooldownUntil = Date.now() + 15000;
+      fbContent.value = '';
+      fbCount.textContent = '0/600';
+      setFbMsg(data.message || '反馈已收到，感谢你的建议！');
+      showIsland('反馈已提交，感谢支持', 2200);
+      Platform.vibrate('medium');
+      setTimeout(() => feedbackModal.classList.remove('show'), 900);
+    } catch (err) {
+      setFbMsg(err.message || '发送失败，请稍后重试', true);
+    } finally {
+      fbBusy = false;
+      btnFbSubmit.disabled = false;
     }
   });
 

@@ -8,20 +8,45 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import html as html_lib
 import json
 import os
 import random
 import re
 import resource
 import secrets
+import smtplib
 import sqlite3
+import ssl
 import struct
 import time
+import urllib.request
+from email.message import EmailMessage
 from urllib.parse import parse_qs, urlsplit
 
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "18765"))
 DB_PATH = os.environ.get("DB_PATH", "/opt/nebula-gel/data/nebula.db")
+
+# Optional email delivery config (loaded via /opt/nebula-gel/mail.env; never hardcoded!)
+FEEDBACK_TO_EMAIL = os.environ.get("FEEDBACK_TO_EMAIL", "daiyupeng5@gmail.com").strip()
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "465") or "465")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASS = os.environ.get("SMTP_PASS", "").strip()
+SMTP_FROM = os.environ.get("SMTP_FROM", "").strip() or SMTP_USER
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+RESEND_FROM = os.environ.get("RESEND_FROM", "Nebula Gel <onboarding@resend.dev>").strip()
+FEEDBACK_CATEGORIES = {"体验建议", "Bug 反馈", "数值平衡", "对战问题", "其他"}
+FEEDBACK_WINDOW_S = 600.0
+FEEDBACK_MAX_PER_WINDOW = 5
+feedback_hits: dict[str, list[float]] = {}
+
+
+def is_email_configured() -> bool:
+    if not FEEDBACK_TO_EMAIL:
+        return False
+    return bool((SMTP_HOST and SMTP_USER and SMTP_PASS) or RESEND_API_KEY)
 
 COUNTDOWN_MS = 3300
 ROUND_MS = 45000
@@ -187,10 +212,109 @@ def init_db(path: str) -> sqlite3.Connection:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_matches_p1 ON matches(p1_id, created_at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_matches_p2 ON matches(p2_id, created_at DESC)")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            content TEXT NOT NULL,
+            contact TEXT NOT NULL DEFAULT '',
+            user_id TEXT NOT NULL DEFAULT '',
+            nickname TEXT NOT NULL DEFAULT '',
+            client_ip TEXT NOT NULL DEFAULT '',
+            meta_json TEXT NOT NULL DEFAULT '{}',
+            email_status TEXT NOT NULL DEFAULT 'pending',
+            created_at INTEGER NOT NULL
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at DESC)")
     return conn
 
 
 db = init_db(DB_PATH)
+
+
+def send_feedback_email_sync(fb_id: int, category: str, content: str, contact: str, nickname: str, user_id: str, meta: dict, client_ip: str):
+    if not is_email_configured():
+        try:
+            db.execute("UPDATE feedback SET email_status = 'unconfigured' WHERE id = ?", (fb_id,))
+        except Exception:
+            pass
+        return
+
+    ts_str = time.strftime("%Y-%m-%d %H:%M:%S +0800", time.localtime(time.time()))
+    subject = f"[星云捏捏反馈 · {category}] #{fb_id}"
+    who = f"{nickname or '匿名玩家'}" + (f" ({user_id})" if user_id else "")
+    meta_pretty = json.dumps(meta, ensure_ascii=False, indent=2) if meta else "{}"
+    text_body = (
+        f"收到一条新的「星云捏捏」意见反馈\n"
+        f"--------------------------------\n"
+        f"编号: #{fb_id}\n"
+        f"分类: {category}\n"
+        f"时间: {ts_str}\n"
+        f"玩家: {who}\n"
+        f"联系方式: {contact or '未填写'}\n"
+        f"IP: {client_ip or 'unknown'}\n"
+        f"--------------------------------\n"
+        f"{content}\n"
+        f"--------------------------------\n"
+        f"环境诊断:\n{meta_pretty}\n"
+    )
+    html_body = (
+        f"<div style='font-family:-apple-system,PingFang SC,sans-serif;max-width:560px;margin:0 auto;padding:18px;border:1px solid #e6e8ee;border-radius:14px;color:#1b2030'>"
+        f"<h2 style='margin:0 0 10px;font-size:18px'>星云捏捏 · 意见反馈 #{fb_id}</h2>"
+        f"<p style='margin:4px 0;font-size:13px;color:#4a5568'><b>分类：</b>{html_lib.escape(category)} &nbsp;|&nbsp; <b>玩家：</b>{html_lib.escape(who)}</p>"
+        f"<p style='margin:4px 0;font-size:13px;color:#4a5568'><b>联系方式：</b>{html_lib.escape(contact or '未填写')} &nbsp;|&nbsp; <b>时间：</b>{ts_str}</p>"
+        f"<div style='margin:14px 0;padding:12px 14px;background:#f5f7fb;border-radius:10px;white-space:pre-wrap;font-size:14px;line-height:1.6'>{html_lib.escape(content)}</div>"
+        f"<pre style='margin:10px 0 0;padding:10px;background:#0f1320;color:#c9d6ea;border-radius:8px;font-size:11px;overflow:auto'>{html_lib.escape(meta_pretty)}\nIP: {html_lib.escape(client_ip or 'unknown')}</pre>"
+        f"</div>"
+    )
+
+    try:
+        if SMTP_HOST and SMTP_USER and SMTP_PASS:
+            msg = EmailMessage()
+            msg["Subject"] = subject
+            msg["From"] = SMTP_FROM
+            msg["To"] = FEEDBACK_TO_EMAIL
+            msg.set_content(text_body)
+            msg.add_alternative(html_body, subtype="html")
+            if SMTP_PORT == 465:
+                with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=12, context=ssl.create_default_context()) as srv:
+                    srv.login(SMTP_USER, SMTP_PASS)
+                    srv.send_message(msg)
+            else:
+                with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as srv:
+                    srv.ehlo()
+                    srv.starttls(context=ssl.create_default_context())
+                    srv.login(SMTP_USER, SMTP_PASS)
+                    srv.send_message(msg)
+        else:
+            payload = json.dumps({
+                "from": RESEND_FROM,
+                "to": [FEEDBACK_TO_EMAIL],
+                "subject": subject,
+                "text": text_body,
+                "html": html_body,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.resend.com/emails",
+                data=payload,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {RESEND_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                resp.read()
+        db.execute("UPDATE feedback SET email_status = 'sent' WHERE id = ?", (fb_id,))
+        print(f"[Feedback] #{fb_id} email sent to {FEEDBACK_TO_EMAIL}", flush=True)
+    except Exception as e:
+        err_str = f"failed:{str(e)[:120]}"
+        try:
+            db.execute("UPDATE feedback SET email_status = ? WHERE id = ?", (err_str, fb_id))
+        except Exception:
+            pass
+        print(f"[Feedback] #{fb_id} email error: {e}", flush=True)
 
 
 def user_public(row) -> dict:
@@ -646,7 +770,7 @@ async def read_http_body(reader: asyncio.StreamReader, headers: dict) -> dict:
         return {}
 
 
-async def handle_api(method: str, path: str, headers: dict, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+async def handle_api(method: str, path: str, headers: dict, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, client_ip: str = ""):
     if method == "OPTIONS":
         send_http_no_content(writer)
         return
@@ -840,6 +964,59 @@ async def handle_api(method: str, path: str, headers: dict, reader: asyncio.Stre
         })
         return
 
+    if api_path == "/api/feedback" and method == "POST":
+        ip_key = (
+            headers.get("x-real-ip")
+            or (headers.get("x-forwarded-for", "").split(",")[0].strip())
+            or client_ip
+            or "unknown"
+        )[:64]
+        now_m = time.monotonic()
+        hits = [t for t in feedback_hits.get(ip_key, []) if now_m - t < FEEDBACK_WINDOW_S]
+        if len(hits) >= FEEDBACK_MAX_PER_WINDOW:
+            feedback_hits[ip_key] = hits
+            send_http_json(writer, 429, "Too Many Requests", {"ok": False, "error": "提交太频繁，请稍后再试"})
+            return
+        hits.append(now_m)
+        feedback_hits[ip_key] = hits
+
+        category = str(body.get("category", "体验建议")).strip()
+        if category not in FEEDBACK_CATEGORIES:
+            category = "体验建议"
+        content = str(body.get("content", "")).strip()
+        if len(content) < 2 or len(content) > 600:
+            send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "反馈内容需在 2 到 600 字之间"})
+            return
+        contact = str(body.get("contact", "")).strip()[:80]
+        raw_meta = body.get("meta")
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
+        meta_json = json.dumps(meta, ensure_ascii=False)[:1000]
+
+        user_row = get_user_by_token(token) if token else None
+        uid = user_row["id"] if user_row else ""
+        nick = user_row["nickname"] if user_row else sanitize_name(meta.get("nickname", "")) if meta.get("nickname") else "匿名玩家"
+        ts = now_s()
+        init_status = "pending" if is_email_configured() else "unconfigured"
+        cur = db.execute(
+            """
+            INSERT INTO feedback (category, content, contact, user_id, nickname, client_ip, meta_json, email_status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (category, content, contact, uid, nick, ip_key, meta_json, init_status, ts),
+        )
+        fb_id = int(cur.lastrowid or 0)
+        if is_email_configured():
+            asyncio.create_task(asyncio.to_thread(
+                send_feedback_email_sync, fb_id, category, content, contact, nick, uid, meta, ip_key
+            ))
+        send_http_json(writer, 200, "OK", {
+            "ok": True,
+            "id": fb_id,
+            "emailConfigured": is_email_configured(),
+            "message": "反馈已收到，感谢你的建议！",
+        })
+        return
+
     send_http_json(writer, 404, "Not Found", {"ok": False, "error": "API not found"})
 
 
@@ -922,7 +1099,9 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
     qs = parse_qs(parsed.query)
 
     if path.startswith("/api/") or "/api/" in path:
-        await handle_api(method, path, headers, reader, writer)
+        peer = writer.get_extra_info("peername")
+        peer_ip = str(peer[0]) if isinstance(peer, (tuple, list)) and peer else ""
+        await handle_api(method, path, headers, reader, writer, client_ip=peer_ip)
         await writer.drain()
         writer.close()
         return
@@ -931,7 +1110,8 @@ async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
         active_matches = sum(1 for r in rooms.values() if r.phase in ("countdown", "playing"))
         send_http_json(writer, 200, "OK", {
             "ok": True,
-            "service": "nebula-gel-ecs-ws-v52",
+            "service": "nebula-gel-ecs-ws-v54",
+            "emailConfigured": is_email_configured(),
             "activeSockets": len(live_conns),
             "rooms": len(rooms),
             "activeMatches": active_matches,
