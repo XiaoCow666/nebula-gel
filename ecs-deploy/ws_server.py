@@ -302,6 +302,8 @@ def send_feedback_email_sync(fb_id: int, category: str, content: str, contact: s
                 headers={
                     "Authorization": f"Bearer {RESEND_API_KEY}",
                     "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "User-Agent": "NebulaGel-Feedback/1.0",
                 },
             )
             with urllib.request.urlopen(req, timeout=12) as resp:
